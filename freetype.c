@@ -109,21 +109,24 @@ load(XFont *f)
  * a glyph in colour: each of red, green and blue is how much of the
  * glyph its stripe has.  FreeType gives them in this order whatever
  * the panel's is; that only shifts what each is drawn from.
- * Only the columns x0 to x1.
+ * Nothing clears what a letter leaves outside its cell, the columns
+ * x0 to x1: there it is as grey as in the grey sizes, which is the
+ * green, the stripe in the pixel's middle.
  */
 static void
 copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 {
 	uchar *s, *d;
-	int x, y;
+	int x, y, in;
 
 	for(y=0; y<b->rows; y++) {
-		s = b->buffer + y*b->pitch + 3*x0;
+		s = b->buffer + y*b->pitch;
 		d = byteaddr(m, Pt(0, y));
-		for(x=x0; x<x1; x++) {
-			d[0] = s[2];
+		for(x=0; x<b->width/3; x++) {
+			in = x >= x0 && x < x1;
+			d[0] = s[in ? 2 : 1];
 			d[1] = s[1];
-			d[2] = s[0];
+			d[2] = s[in ? 0 : 1];
 			s += 3;
 			d += 3;
 		}
@@ -138,7 +141,6 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	static FT_Vector bgr[3] = { {21, 0}, {0, 0}, {-21, 0} };
 	FT_Face face;
 	FT_Error e;
-	FT_BBox box;
 	Memimage *m, *mc, *m1;
 	double pixel_size;
 	int w, x, y, y0, bw, lcd;
@@ -208,7 +210,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	x = 0;
 	for(i=lo; i<=hi; i++, fc++) {
 		int k, r;
-		int advance, x0, x1;
+		int advance;
 
 		memfillcolor(mc, DBlack);
 
@@ -220,8 +222,6 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		if(k != 0) {
 			/* hinted the same in grey and in colour, so as wide */
 			e = FT_Load_Glyph(face, k, FT_LOAD_NO_AUTOHINT|(smooth != Smono ? 0:FT_LOAD_TARGET_MONO));
-			if(!e && lcd)
-				FT_Outline_Get_CBox(&face->glyph->outline, &box);
 			if(!e)
 				e = FT_Render_Glyph(face->glyph, lcd ? FT_RENDER_MODE_LCD :
 					smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO);
@@ -241,26 +241,10 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		advance = (face->glyph->advance.x+32) >> 6;
 
 		bw = bitmap->width;
-		x0 = 0;
 		if(lcd) {
-			/*
-			 * a colour may reach a pixel over the side of the letter's
-			 * cell, where nothing clears it again: not further than grey
-			 */
-			x0 = box.xMin>>6;
-			if(x0 > 0)
-				x0 = 0;
-			x0 -= face->glyph->bitmap_left;
-			if(x0 < 0)
-				x0 = 0;
-			x1 = (box.xMax+63)>>6;
-			if(x1 < advance)
-				x1 = advance;
-			x1 -= face->glyph->bitmap_left;
-			if(x1 > bw/3)
-				x1 = bw/3;
-			bw = x1 - x0;
-			copylcd(mc, bitmap, x0, x1);
+			bw /= 3;
+			copylcd(mc, bitmap, -face->glyph->bitmap_left,
+				advance - face->glyph->bitmap_left);
 		} else for(r=0; r < bitmap->rows; r++)
 			memmove(base + r*mc->width*sizeof(u32int), bitmap->buffer + r*bitmap->pitch, bitmap->pitch);
 
@@ -269,7 +253,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 			memopaque, ZP, S);
 
 		fc->width = advance;
-		fc->left = face->glyph->bitmap_left + x0;
+		fc->left = face->glyph->bitmap_left;
 		x += bw;
 
 #ifdef DEBUG_FT_BITMAP
