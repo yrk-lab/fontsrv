@@ -63,6 +63,8 @@ size for a window on a monitor whose stripes are known.
 Letters are as wide as in the
 .B a
 size.
+Their colours stay in the letter's own width, or as far out as its grey
+reaches, so programs that clear a line leave none of it behind.
 Each size directory contains a
 .B font
 file and subfont files
