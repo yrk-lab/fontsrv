@@ -5,6 +5,14 @@ enum {
 	MaxSubfont = (Runemax+1)/SubfontSize,
 };
 
+/* how the glyphs are smoothed: not, in grey, or by a panel's stripes in that order */
+enum {
+	Smono,
+	Sgrey,
+	Srgb,
+	Sbgr,
+};
+
 struct XFont
 {
 	char *name;

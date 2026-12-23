@@ -1,5 +1,6 @@
 #include <ft2build.h>
 #include 	FT_FREETYPE_H
+#include 	FT_LCD_FILTER_H
 #include <draw.h>
 #include <memdraw.h>
 #include <bio.h>
@@ -103,20 +104,50 @@ load(XFont *f)
 }
 
 
-Memsubfont*
-mksubfont(XFont *xf, char *name, int lo, int hi, int size, int antialias)
+/*
+ * a glyph in colour: each of red, green and blue is how much of the
+ * glyph its stripe has.  FreeType gives them in this order whatever
+ * the panel's is; that only shifts what each is drawn from.
+ */
+static void
+copylcd(Memimage *m, FT_Bitmap *b)
 {
+	uchar *s, *d;
+	int x, y;
+
+	for(y=0; y<b->rows; y++) {
+		s = b->buffer + y*b->pitch;
+		d = byteaddr(m, Pt(0, y));
+		for(x=0; x<b->width/3; x++) {
+			d[0] = s[2];
+			d[1] = s[1];
+			d[2] = s[0];
+			s += 3;
+			d += 3;
+		}
+	}
+}
+
+Memsubfont*
+mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
+{
+	/* the stripes' middles from the pixel's, in 1/64 of one: red, green, blue */
+	static FT_Vector rgb[3] = { {-21, 0}, {0, 0}, {21, 0} };
+	static FT_Vector bgr[3] = { {21, 0}, {0, 0}, {-21, 0} };
 	FT_Face face;
 	FT_Error e;
 	Memimage *m, *mc, *m1;
 	double pixel_size;
-	int w, x, y, y0;
+	int w, x, y, y0, bw, lcd;
 	int i;
+	ulong chan;
 	Fontchar *fc, *fc0;
 	Memsubfont *sf;
 	//Point rect_points[4];
 
 	USED(name);
+	lcd = smooth == Srgb || smooth == Sbgr;
+	chan = lcd ? RGB24 : smooth == Sgrey ? GREY8 : GREY1;
 
 	e = FT_New_Face(lib, xf->fontfile, xf->index, &face);
 	if(e){
@@ -136,12 +167,17 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int antialias)
 	y = (int)((face->ascender - face->descender) * pixel_size/xf->unit + 0.99999999);
 	y0 = (int)(-face->descender * pixel_size/xf->unit + 0.99999999);
 
-	m = allocmemimage(Rect(0, 0, x*(hi+1-lo)+1, y+1), antialias ? GREY8 : GREY1);
+	if(lcd) {
+		FT_Library_SetLcdGeometry(lib, smooth == Sbgr ? bgr : rgb);
+		x += 2;	/* the shifted colours reach over the sides */
+	}
+
+	m = allocmemimage(Rect(0, 0, x*(hi+1-lo)+1, y+1), chan);
 	if(m == nil) {
 		FT_Done_Face(face);
 		return nil;
 	}
-	mc = allocmemimage(Rect(0, 0, x+1, y+1), antialias ? GREY8 : GREY1);
+	mc = allocmemimage(Rect(0, 0, x+1, y+1), chan);
 	if(mc == nil) {
 		freememimage(m);
 		FT_Done_Face(face);
@@ -179,7 +215,11 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int antialias)
 		e = 1;
 		k = FT_Get_Char_Index(face, i);
 		if(k != 0) {
-			e = FT_Load_Glyph(face, k, FT_LOAD_RENDER|FT_LOAD_NO_AUTOHINT|(antialias ? 0:FT_LOAD_TARGET_MONO));
+			/* hinted the same in grey and in colour, so as wide */
+			e = FT_Load_Glyph(face, k, FT_LOAD_NO_AUTOHINT|(smooth != Smono ? 0:FT_LOAD_TARGET_MONO));
+			if(!e)
+				e = FT_Render_Glyph(face->glyph, lcd ? FT_RENDER_MODE_LCD :
+					smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO);
 		}
 		if(e || face->glyph->advance.x <= 0) {
 			fc->width = 0;
@@ -195,16 +235,19 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int antialias)
 		uchar *base = byteaddr(mc, mc->r.min);
 		advance = (face->glyph->advance.x+32) >> 6;
 
-		for(r=0; r < bitmap->rows; r++)
+		bw = lcd ? bitmap->width/3 : bitmap->width;
+		if(lcd)
+			copylcd(mc, bitmap);
+		else for(r=0; r < bitmap->rows; r++)
 			memmove(base + r*mc->width*sizeof(u32int), bitmap->buffer + r*bitmap->pitch, bitmap->pitch);
 
-		memimagedraw(m, Rect(x, 0, x + bitmap->width, y), mc,
+		memimagedraw(m, Rect(x, 0, x + bw, y), mc,
 			Pt(0, -(y - y0 - face->glyph->bitmap_top)),
 			memopaque, ZP, S);
 
 		fc->width = advance;
 		fc->left = face->glyph->bitmap_left;
-		x += bitmap->width;
+		x += bw;
 
 #ifdef DEBUG_FT_BITMAP
 		for(r=0; r < bitmap->rows; r++) {
@@ -237,11 +280,11 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int antialias)
 		x = 1;
 	if(y == 0)
 		y = 1;
-	if(antialias)
+	if(smooth != Smono)
 		x += -x & 3;
 	else
 		x += -x & 31;
-	m1 = allocmemimage(Rect(0, 0, x, y), antialias ? GREY8 : GREY1);
+	m1 = allocmemimage(Rect(0, 0, x, y), chan);
 	memimagedraw(m1, m1->r, m, m->r.min, memopaque, ZP, S);
 	freememimage(m);
 	freememimage(mc);

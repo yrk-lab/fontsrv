@@ -53,14 +53,18 @@ enum
 #define QTYPE(p) ((uint)(p) & 0xF)
 #define QFONT(p) (((p) >> 4) & 0xFFFF)
 #define QSIZE(p) (((p) >> 20) & 0xFF)
-#define QANTIALIAS(p) (((p) >> 28) & 0x1)
-#define QRANGE(p) (((p) >> 29) & 0xFFFFFF)
+#define QSMOOTH(p) (((p) >> 28) & 0x3)
+#define QRANGE(p) (((p) >> 30) & 0xFFFFFF)
 static int sizes[] = { 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 28 };
 
+/* a size's suffix by how it is smoothed, and its subfonts' pixels */
+static char *suffix[] = { "", "a", "r", "b" };
+static char *chans[] = { "k1", "k8", "r8g8b8", "r8g8b8" };
+
 static vlong
-qpath(int type, int font, int size, int antialias, int range)
+qpath(int type, int font, int size, int smooth, int range)
 {
-	return type | (font << 4) | (size << 20) | (antialias << 28) | ((vlong)range << 29);
+	return type | (font << 4) | (size << 20) | ((vlong)smooth << 28) | ((vlong)range << 30);
 }
 
 static void
@@ -96,7 +100,7 @@ dostat(vlong path, Qid *qid, Dir *dir)
 
 	case Qsizedir:
 		q.type = QTDIR;
-		snprint(buf, sizeof buf, "%lld%s", QSIZE(path), QANTIALIAS(path) ? "a" : "");
+		snprint(buf, sizeof buf, "%lld%s", QSIZE(path), suffix[QSMOOTH(path)]);
 		name = buf;
 		break;
 
@@ -164,12 +168,10 @@ xwalk1(Fid *fid, char *name, Qid *qid)
 		n = strtol(name, &p, 10);
 		if(n == 0)
 			goto NotFound;
-		a = 0;
-		if(*p == 'a') {
-			a = 1;
-			p++;
-		}
-		if(*p != 0)
+		for(a=0; a<nelem(suffix); a++)
+			if(strcmp(p, suffix[a]) == 0)
+				break;
+		if(a == nelem(suffix))
 			goto NotFound;
 		path += Qsizedir - Qfontdir + qpath(0, 0, n, a, 0);
 		break;
@@ -218,9 +220,9 @@ fontgen(int i, Dir *d, void *v)
 
 	f = v;
 	path = f->qid.path;
-	if(i >= 2*nelem(sizes))
+	if(i >= nelem(suffix)*nelem(sizes))
 		return -1;
-	dostat(qpath(Qsizedir, QFONT(path), sizes[i/2], i&1, 0), nil, d);
+	dostat(qpath(Qsizedir, QFONT(path), sizes[i/nelem(suffix)], i%nelem(suffix), 0), nil, d);
 	return 0;
 }
 
@@ -336,7 +338,7 @@ xread(Req *r)
 		f = &xfont[QFONT(path)];
 		load(f);
 		if(r->fid->aux == nil) {
-			r->fid->aux = mksubfont(f, f->name, QRANGE(path)*SubfontSize, ((QRANGE(path)+1)*SubfontSize)-1, QSIZE(path), QANTIALIAS(path));
+			r->fid->aux = mksubfont(f, f->name, QRANGE(path)*SubfontSize, ((QRANGE(path)+1)*SubfontSize)-1, QSIZE(path), QSMOOTH(path));
 			if(r->fid->aux == nil) {
 				responderrstr(r);
 				return;
@@ -345,12 +347,7 @@ xread(Req *r)
 		sf = r->fid->aux;
 		m = sf->bits;
 		if(r->ifcall.offset < 5*12) {
-			char *chan;
-			if(QANTIALIAS(path))
-				chan = "k8";
-			else
-				chan = "k1";
-			data = smprint("%11s %11d %11d %11d %11d ", chan, m->r.min.x, m->r.min.y, m->r.max.x, m->r.max.y);
+			data = smprint("%11s %11d %11d %11d %11d ", chans[QSMOOTH(path)], m->r.min.x, m->r.min.y, m->r.max.x, m->r.max.y);
 			readstr(r, data);
 			free(data);
 			break;

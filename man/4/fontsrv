@@ -33,7 +33,12 @@ a point size and whether the subfonts are anti-aliased:
 .B 10
 (bitmap)
 .BR 10a
-(anti-aliased greyscale)
+(anti-aliased greyscale),
+.BR 10r
+and
+.B 10b
+(anti-aliased by the stripes of a panel, in the order red, green, blue
+or blue, green, red),
 .BR 12 ,
 .BR 12a ,
 and so on.
@@ -42,6 +47,22 @@ demand: looking up
 .B 19a
 will synthesize the 19-point anti-aliased size
 if possible.
+In an
+.B r
+or
+.B b
+size red, green and blue are each the opacity of that colour;
+.IR draw (3)
+draws a font so, and
+.I openfont
+(see
+.IR graphics (2))
+opens it in place of an
+.B a
+size for a window on a monitor whose stripes are known.
+Letters are as wide as in the
+.B a
+size.
 Each size directory contains a
 .B font
 file and subfont files
@@ -86,4 +107,4 @@ Font definitions.
 Sometimes the hinting technique results in better appearance, sometimes in worse;
 the heuristics whether to enable hinting is not perfect.
 .PP
-Subpixel rendering is not available.
+Stripes that lie across, as on a panel turned on its side, have no size directory.
