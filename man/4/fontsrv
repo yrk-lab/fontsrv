@@ -84,7 +84,7 @@ of its bold, italic and Mono fonts.
 Then comes the font most like it by what the fonts say of themselves:
 sans-serif, serif or monospace, then slant, weight and number of characters.
 All ideographs come from the font with the most characters.
-Type 1 fonts are not borrowed from.
+Of Type 1 fonts only Lucida Sans Unicode is borrowed from.
 .SH EXAMPLES
 List the fonts on the system:
 .IP

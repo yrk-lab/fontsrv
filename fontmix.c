@@ -77,14 +77,11 @@ FT_UInt
 mixglyph(FT_Face face, FT_ULong r)
 {
 	char s[20];
-	FT_UInt g;
 
-	g = FT_Get_Char_Index(face, r);
-	if(g == 0 && numbered(face)){
-		ft_snprintf(s, sizeof s, "%04lx", r);
-		g = FT_Get_Name_Index(face, s);
-	}
-	return g;
+	if(!numbered(face))
+		return FT_Get_Char_Index(face, r);
+	ft_snprintf(s, sizeof s, "%04lx", r);
+	return FT_Get_Name_Index(face, s);
 }
 
 /*
@@ -109,12 +106,13 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	f->weight = o != NULL ? o->usWeightClass : 400;
 	f->italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
 	f->pixel = o != NULL && o->sFamilyClass == (8<<8|10);
-	for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g))
-		cover(f, r);
-	if(numbered(face))
+	if(numbered(face)){
 		for(g = 1; g < face->num_glyphs; g++)
 			if(FT_Get_Glyph_Name(face, g, s, sizeof s) == 0 && mixglyph(face, r = ft_strtol(s, NULL, 16)) == g)
 				cover(f, r);
+	}else
+		for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g))
+			cover(f, r);
 	if((FT_IS_SFNT(face) || numbered(face)) && FT_IS_SCALABLE(face) && face->family_name != NULL){
 		f->kind = kindof(face, o);
 		f->family = ft_smalloc(ft_strlen(face->family_name)+1);
