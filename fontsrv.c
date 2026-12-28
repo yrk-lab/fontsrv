@@ -403,7 +403,7 @@ fontcmp(const void *va, const void *vb)
 
 
 void
-threadmain(int argc, char **argv)
+main(int argc, char **argv)
 {
 	ARGBEGIN{
 	case 'D':
@@ -435,6 +435,6 @@ threadmain(int argc, char **argv)
 	loadfonts();
 	qsort(xfont, nxfont, sizeof xfont[0], fontcmp);
 	
-	threadpostmountsrv(&xsrv, service, mtpt, MREPL);
-	threadexits(nil);
+	postmountsrv(&xsrv, service, mtpt, MREPL);
+	exits(nil);
 }
