@@ -211,8 +211,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	for(i=lo; i<=hi; i++, fc++) {
 		int k, r;
 		int advance;
-
-		memfillcolor(mc, DBlack);
+		Rectangle br;
 
 		fc->x = x;
 		fc->top = 0;
@@ -237,12 +236,26 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		}
 
 		FT_Bitmap *bitmap = &face->glyph->bitmap;
+		bw = lcd ? bitmap->width/3 : bitmap->width;
+		br = Rect(0, 0, bw, bitmap->rows);
+		if(!rectinrect(br, mc->r)) {
+			/* larger than the font says; grow */
+			combinerect(&br, mc->r);
+			freememimage(mc);
+			mc = allocmemimage(br, m->chan);
+			if(mc == nil) {
+				freememimage(m);
+				free(fc0);
+				free(sf);
+				FT_Done_Face(face);
+				return nil;
+			}
+		}
+		memfillcolor(mc, DBlack);
 		uchar *base = byteaddr(mc, mc->r.min);
 		advance = (face->glyph->advance.x+32) >> 6;
 
-		bw = bitmap->width;
 		if(lcd) {
-			bw /= 3;
 			copylcd(mc, bitmap, -face->glyph->bitmap_left,
 				advance - face->glyph->bitmap_left);
 		} else for(r=0; r < bitmap->rows; r++)
