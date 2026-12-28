@@ -112,6 +112,20 @@ using the same font:
 .TP
 .B /sys/lib/fontsrv.map
 Font definitions.
+The one installed also has the standard PostScript names, such as
+.B Times-Roman
+and
+.BR Helvetica-Bold ,
+and
+.BR sans ,
+.B serif
+and
+.BR mono ,
+each alone and with
+.BR -Italic ,
+.B -Bold
+and
+.BR -BoldItalic .
 .SH SOURCE
 .B https://github.com/yrk-lab/fontsrv
 .SH SEE ALSO
