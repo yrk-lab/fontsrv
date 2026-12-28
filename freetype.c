@@ -54,7 +54,10 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* what each font can lend the others; of Type 1 (.pfa, .pfb) only Lucida Sans Unicode does */
+/*
+ * what each font can lend the others; of the many Type 1 ones
+ * (.pfa, .pfb) open only those that do
+ */
 void
 loadmix(void)
 {
@@ -62,7 +65,7 @@ loadmix(void)
 	XFont *f;
 
 	for(f=xfont; f<xfont+nxfont; f++) {
-		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode")
+		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode") && !mixtype1(f->name)
 		|| FT_New_Face(lib, f->fontfile, f->index, &face))
 			continue;
 		f->mix = mixadd(&mix, face, f);

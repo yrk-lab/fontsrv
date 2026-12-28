@@ -25,12 +25,58 @@ enum {
 	Drawn = 8,	/* a design of its own: script, fraktur, double-struck */
 };
 
-/* the styles of the mathematical A-Za-z from 1d400 and 0-9 from 1d7ce */
+/* the styles of the mathematical A-Za-z from 1d400, Greek from 1d6a8 and 0-9 from 1d7ce */
 static int letters[] = {
 	Bold, Italic, Bold|Italic, Drawn, Drawn, Drawn, Drawn, Drawn,
 	0, Bold, Italic, Bold|Italic, Fixed,
 };
+static int greeks[] = {Bold, Italic, Bold|Italic, Bold, Bold|Italic};
 static int digits[] = {Bold, Drawn, 0, Bold, Fixed};
+
+/* each of those styles of Greek */
+static FT_ULong greek[] = {
+	0x391, 0x392, 0x393, 0x394, 0x395, 0x396, 0x397, 0x398, 0x399, 0x39a,
+	0x39b, 0x39c, 0x39d, 0x39e, 0x39f, 0x3a0, 0x3a1, 0x3f4, 0x3a3, 0x3a4,
+	0x3a5, 0x3a6, 0x3a7, 0x3a8, 0x3a9, 0x2207,
+	0x3b1, 0x3b2, 0x3b3, 0x3b4, 0x3b5, 0x3b6, 0x3b7, 0x3b8, 0x3b9, 0x3ba,
+	0x3bb, 0x3bc, 0x3bd, 0x3be, 0x3bf, 0x3c0, 0x3c1, 0x3c2, 0x3c3, 0x3c4,
+	0x3c5, 0x3c6, 0x3c7, 0x3c8, 0x3c9,
+	0x2202, 0x3f5, 0x3d1, 0x3f0, 0x3d5, 0x3f1, 0x3d6,
+};
+
+/*
+ * Type 1 fonts that lend glyphs.  Those whose plain letters are
+ * script, fraktur or double-struck, which nothing in them tells,
+ * have a bit for each 26 letters from 1d400 that they draw.
+ */
+enum { All = 1<<30 };	/* lends what it has, as TrueType fonts do */
+static struct {
+	char	*name;
+	int	runs;
+} type1[] = {
+	{"Dingbats", All},
+	{"URWChanceryL-MediItal", 3<<6},
+	{"Z003-MediumItalic", 3<<6},	/* its newer name */
+	{"EUSB7", 1<<8},
+	{"CMFI10", 1<<9},
+	{"EUFM7", 3<<10},
+	{"MSBM7", 1<<12},
+	{"EUFB7", 3<<14},
+	{NULL, 0},
+};
+
+/* the letters missing there, as Unicode had them already */
+static FT_ULong early[][2] = {
+	{0x2102, 0x1d53a}, {0x210d, 0x1d53f}, {0x2115, 0x1d545},
+	{0x2119, 0x1d547}, {0x211a, 0x1d548}, {0x211d, 0x1d549},
+	{0x2124, 0x1d551}, {0x210a, 0x1d4bc}, {0x210b, 0x1d4a3}, {0x210c, 0x1d50b},
+	{0x210e, 0x1d455}, {0x2110, 0x1d4a4}, {0x2111, 0x1d50c},
+	{0x2112, 0x1d4a7}, {0x2113, 0x1d4c1}, {0x211b, 0x1d4ad},
+	{0x211c, 0x1d515}, {0x2128, 0x1d51d}, {0x212c, 0x1d49d},
+	{0x212d, 0x1d506}, {0x212f, 0x1d4ba}, {0x2130, 0x1d4a0},
+	{0x2131, 0x1d4a1}, {0x2133, 0x1d4a8}, {0x2134, 0x1d4c4},
+	{0, 0},
+};
 
 static int
 has(Mixface *f, FT_ULong r)
@@ -84,10 +130,23 @@ mixglyph(FT_Face face, FT_ULong r)
 	return FT_Get_Name_Index(face, s);
 }
 
+/* not 0 if the Type 1 font of this PostScript name lends glyphs */
+int
+mixtype1(const char *name)
+{
+	int i;
+
+	for(i = 0; type1[i].name != NULL; i++)
+		if(name != NULL && ft_strcmp(type1[i].name, name) == 0)
+			return type1[i].runs;
+	return 0;
+}
+
 /*
  * Add a face to the end of the list.  It can be closed afterwards.
- * Of Type 1 fonts only the numbered one lends glyphs: the letters
- * of a TeX font of symbols are no letters, and nothing in it tells.
+ * Of Type 1 fonts only the numbered one and those in type1 lend
+ * glyphs: the letters of a TeX font of symbols are no letters, and
+ * nothing in it tells.
  */
 Mixface*
 mixadd(Mixface **list, FT_Face face, void *aux)
@@ -96,6 +155,7 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	TT_OS2 *o;
 	FT_ULong r;
 	FT_UInt g;
+	int caps;
 	char s[6];
 
 	f = ft_scalloc(1, sizeof *f);
@@ -105,6 +165,7 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	o = FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
 	f->weight = o != NULL ? o->usWeightClass : 400;
 	f->italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
+	f->drawn = FT_IS_SFNT(face) ? 0 : mixtype1(FT_Get_Postscript_Name(face));
 	f->pixel = o != NULL && o->sFamilyClass == (8<<8|10);
 	if(numbered(face)){
 		for(g = 1; g < face->num_glyphs; g++)
@@ -113,16 +174,21 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	}else
 		for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g))
 			cover(f, r);
-	if((FT_IS_SFNT(face) || numbered(face)) && FT_IS_SCALABLE(face) && face->family_name != NULL){
+	if((FT_IS_SFNT(face) || numbered(face) || f->drawn == All) && FT_IS_SCALABLE(face) && face->family_name != NULL){
 		f->kind = kindof(face, o);
 		f->family = ft_smalloc(ft_strlen(face->family_name)+1);
 		if(f->family != NULL)
 			ft_strcpy(f->family, face->family_name);
 	}
+	/*
+	 * Script has a small x or none: where it has capitals (the
+	 * even runs), go by those, 1.37 times as high in most fonts.
+	 */
+	caps = f->drawn & 0x5555;
 	f->xheight = 0.53;
-	if(FT_IS_SCALABLE(face) && (g = mixglyph(face, 'x')) != 0
+	if(FT_IS_SCALABLE(face) && (g = mixglyph(face, caps ? 'H' : 'x')) != 0
 	&& FT_Load_Glyph(face, g, FT_LOAD_NO_SCALE) == 0 && face->glyph->metrics.horiBearingY > 0)
-		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM;
+		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM / (caps ? 1.37 : 1);
 
 	while(*list != NULL)
 		list = &(*list)->next;
@@ -167,27 +233,44 @@ kin(Mixface *g, char *family, int weight, int italic, FT_ULong r)
 	return b;
 }
 
-/* the plain letter for a mathematical one, if the family has that style */
+/*
+ * The plain letter for a mathematical one, if the family has that
+ * style, or a Type 1 font that draws it.
+ */
 static Mixface*
 styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
 	Mixface *g;
 	char *family, mono[100];
-	int s, bold, italic;
+	int i, s, bold, italic;
 
+	for(i = 0; early[i][0] != 0; i++)
+		if(r == early[i][0])
+			r = early[i][1];
 	if(r >= 0x1d400 && r < 0x1d6a4){
 		r -= 0x1d400;
 		s = letters[r/52];
+		i = r/26;
 		r = r%52 < 26 ? 'A' + r%52 : 'a' + r%52-26;
+		if(s == Drawn)
+			for(g = list; g != NULL; g = g->next)
+				if(g->drawn>>i & 1 && has(g, r)){
+					*rr = r;
+					return g;
+				}
+	}else if(r >= 0x1d6a8 && r < 0x1d7ca){
+		r -= 0x1d6a8;
+		s = greeks[r/58];
+		r = greek[r%58];
 	}else if(r >= 0x1d7ce && r < 0x1d800){
 		r -= 0x1d7ce;
 		s = digits[r/10];
 		r = '0' + r%10;
 	}else
 		return NULL;
-	if(s == Drawn)
-		return NULL;
 	family = f->family;
+	if(s == Drawn || family == NULL)
+		return NULL;
 	if(s == Fixed && f->kind != Mono){
 		ft_snprintf(mono, sizeof mono, "%s Mono", family);
 		family = mono;
@@ -234,12 +317,10 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 	*rr = r;
 	if(has(f, r))
 		return f;
-	if(f->family != NULL){
-		if((g = kin(list, f->family, f->weight, f->italic, r)) != NULL)
-			return g;
-		if((g = styled(list, f, r, rr)) != NULL)
-			return g;
-	}
+	if(f->family != NULL && (g = kin(list, f->family, f->weight, f->italic, r)) != NULL)
+		return g;
+	if((g = styled(list, f, r, rr)) != NULL)
+		return g;
 	if(r >= 0xe000 && r < 0xf900 || r >= 0xf0000)	/* private use */
 		return NULL;
 	b = NULL;
@@ -259,7 +340,7 @@ mixany(Mixface *list, Mixface *f, FT_ULong r)
 	Mixface *g;
 	FT_UInt32 *b;
 
-	if(r >= 0x1d400 && r < 0x1d800)	/* styled may */
+	if(r >= 0x1d400 && r < 0x1d800 || r >= 0x2100 && r < 0x2140)	/* styled may */
 		return 1;
 	for(g = list; g != NULL; g = g->next){
 		b = g->cover[r>>8];
