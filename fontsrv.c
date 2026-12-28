@@ -16,6 +16,20 @@ int nxfont;
 Srv xsrv;
 int pflag;
 
+/* drawn subfonts, the last used first; kept for the next program to ask */
+typedef struct Page Page;
+struct Page
+{
+	vlong path;
+	int ref;	/* fids reading it */
+	Memsubfont *sf;
+	Page *next;
+};
+
+enum { Maxidle = 8*1024*1024 };	/* bytes of pixels nobody is reading */
+
+static Page *pages;
+
 void
 usage(void)
 {
@@ -282,6 +296,58 @@ responderrstr(Req *r)
 	respond(r, err);
 }
 
+static Page*
+getpage(vlong path)
+{
+	Page *p, **l;
+	Memsubfont *sf;
+	int lo;
+
+	for(l = &pages; (p = *l) != nil; l = &p->next)
+		if(p->path == path)
+			break;
+	if(p != nil)
+		*l = p->next;
+	else {
+		lo = QRANGE(path)*SubfontSize;
+		sf = mksubfont(&xfont[QFONT(path)], xfont[QFONT(path)].name, lo, lo+SubfontSize-1, QSIZE(path), QSMOOTH(path));
+		if(sf == nil)
+			return nil;
+		p = emalloc9p(sizeof *p);
+		p->path = path;
+		p->ref = 0;
+		p->sf = sf;
+	}
+	p->ref++;
+	p->next = pages;
+	pages = p;
+	return p;
+}
+
+static void
+putpage(Page *p)
+{
+	Page **l;
+	ulong idle;
+
+	p->ref--;
+	idle = 0;
+	for(l = &pages; (p = *l) != nil; ) {
+		if(p->ref == 0) {
+			idle += p->sf->bits->width*sizeof(u32int)*Dy(p->sf->bits->r);
+			if(idle > Maxidle) {
+				*l = p->next;
+				freememimage(p->sf->bits);
+				free(p->sf->info);
+				free(p->sf);
+				free(p);
+				continue;
+			}
+		}
+		l = &p->next;
+	}
+}
+
 static void
 xread(Req *r)
 {
@@ -338,13 +404,13 @@ xread(Req *r)
 		f = &xfont[QFONT(path)];
 		load(f);
 		if(r->fid->aux == nil) {
-			r->fid->aux = mksubfont(f, f->name, QRANGE(path)*SubfontSize, ((QRANGE(path)+1)*SubfontSize)-1, QSIZE(path), QSMOOTH(path));
+			r->fid->aux = getpage(path);
 			if(r->fid->aux == nil) {
 				responderrstr(r);
 				return;
 			}
 		}
-		sf = r->fid->aux;
+		sf = ((Page*)r->fid->aux)->sf;
 		m = sf->bits;
 		if(r->ifcall.offset < 5*12) {
 			data = smprint("%11s %11d %11d %11d %11d ", chans[QSMOOTH(path)], m->r.min.x, m->r.min.y, m->r.max.x, m->r.max.y);
@@ -372,15 +438,8 @@ xread(Req *r)
 static void
 xdestroyfid(Fid *fid)
 {
-	Memsubfont *sf;
-
-	sf = fid->aux;
-	if(sf == nil)
-		return;
-
-	freememimage(sf->bits);
-	free(sf->info);
-	free(sf);
+	if(fid->aux != nil)
+		putpage(fid->aux);
 	fid->aux = nil;
 }
 

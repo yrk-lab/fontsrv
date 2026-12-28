@@ -248,7 +248,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	}
 	memfillcolor(m, DBlack);
 	memfillcolor(mc, DBlack);
-	fc = malloc((hi+2 - lo) * sizeof fc[0]);
+	fc = mallocz((hi+2 - lo) * sizeof fc[0], 1);
 	sf = malloc(sizeof *sf);
 	if(fc == nil || sf == nil) {
 		freememimage(m);
