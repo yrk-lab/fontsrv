@@ -83,6 +83,8 @@ mathematical bold, italic and monospace letters, digits and Greek are the plain 
 of its bold, italic and Mono fonts.
 Script, fraktur, double-struck letters and dingbats come from the Type 1 fonts
 made for them: URW Chancery, the Euler fonts, CMFI10, MSBM7 and Dingbats.
+Characters that are words, as units of measure and Roman numerals,
+are spelled in the font's letters.
 Then comes the font most like it by what the fonts say of themselves:
 sans-serif, serif or monospace, then slant, weight and number of characters.
 All ideographs come from the font with the most characters.

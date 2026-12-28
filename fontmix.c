@@ -70,6 +70,36 @@ static FT_ULong old[][2] = {
 	{0, 0},
 };
 
+/*
+ * Runes that are words: fonts have them squeezed, if at all, so they
+ * are spelled in the font's own letters.  A string has those from lo on.
+ */
+static struct {
+	FT_ULong	lo;
+	char	*s;
+} words[] = {
+	{0x2121, "TEL"},
+	{0x213b, "FAX"},
+	{0x2160, "I II III IV V VI VII VIII IX X XI XII L C D M i ii iii iv v vi "
+		"vii viii ix x xi xii l c d m"},
+	{0x2474, "(1) (2) (3) (4) (5) (6) (7) (8) (9) (10) (11) (12) (13) (14) "
+		"(15) (16) (17) (18) (19) (20) 1. 2. 3. 4. 5. 6. 7. 8. 9. 10. "
+		"11. 12. 13. 14. 15. 16. 17. 18. 19. 20. (a) (b) (c) (d) (e) (f) "
+		"(g) (h) (i) (j) (k) (l) (m) (n) (o) (p) (q) (r) (s) (t) (u) (v) "
+		"(w) (x) (y) (z)"},
+	{0x3371, "hPa da AU bar oV pc dm dm² dm³ IU"},
+	{0x3380, "pA nA µA mA kA KB MB GB cal kcal pF nF µF µg mg kg Hz kHz MHz "
+		"GHz THz µl ml dl kl fm nm µm mm cm km mm² cm² m² km² mm³ cm³ m³ "
+		"km³ m/s m/s² Pa kPa MPa GPa rad rad/s rad/s² ps ns µs ms pV nV "
+		"µV mV kV MV pW nW µW mW kW MW kΩ MΩ a.m. Bq cc cd C/kg Co. dB "
+		"Gy ha HP in KK KM kt lm ln log lx mb mil mol pH p.m. PPM PR sr "
+		"Sv Wb V/m A/m"},
+	{0x1f100, "0. 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,"},
+	{0x1f110, "(A) (B) (C) (D) (E) (F) (G) (H) (I) (J) (K) (L) (M) (N) (O) (P) "
+		"(Q) (R) (S) (T) (U) (V) (W) (X) (Y) (Z)"},
+	{0, NULL},
+};
+
 static int
 has(Mixface *f, FT_ULong r)
 {
@@ -346,6 +376,38 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 }
 
 /*
+ * The letters that spell r, if it's a word: puts them in w, which
+ * holds Mixword, and returns how many, 0 if it isn't.  For runes
+ * that mixfind doesn't find in f itself.
+ */
+int
+mixword(FT_ULong r, FT_ULong *w)
+{
+	unsigned char *s;
+	FT_ULong n;
+	int i, k;
+
+	for(i = 0; words[i].s != NULL; i++){
+		if(r < words[i].lo)
+			break;
+		n = r - words[i].lo;
+		for(s = (unsigned char*)words[i].s; *s != 0 && n > 0; s++)
+			if(*s == ' ')
+				n--;
+		for(k = 0; *s != 0 && *s != ' ' && k < Mixword; s++)
+			if(*s < 0x80)
+				w[k++] = *s;
+			else{	/* µ, ², ³, Ω */
+				w[k++] = (*s&0x1f)<<6 | s[1]&0x3f;
+				s++;
+			}
+		if(k > 0)
+			return k;
+	}
+	return 0;
+}
+
+/*
  * A quick look before asking mixfind for each of the 32 runes
  * around r: 0 if none of them can be drawn.
  */
@@ -355,7 +417,9 @@ mixany(Mixface *list, FT_ULong r)
 	Mixface *g;
 	FT_UInt32 *b;
 
-	if(r >= 0x1d400 && r < 0x1d800 || r>>8 == 0x21)	/* another rune's glyph may do */
+	/* another rune's glyph may do, or a word's */
+	if(r >= 0x1d400 && r < 0x1d800 || r>>8 == 0x21 || r>>8 == 0x24
+	|| r>>8 == 0x33 || r>>8 == 0x1f1)
 		return 1;
 	for(g = list; g != NULL; g = g->next){
 		b = g->cover[r>>8];
