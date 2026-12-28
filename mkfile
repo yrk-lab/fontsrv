@@ -27,7 +27,7 @@ $LIB $LIBHFILES: $LIBDIR
 install:V:	$BIN/$TARG /sys/lib/fontsrv.map /lib/font/MAP /sys/man/4/fontsrv
 /sys/lib/fontsrv.map:
 	cp lib/fontsrv /sys/lib/fontsrv.map
-/lib/font/MAP: lib/MAP
+/lib/font/MAP:
 	cp lib/MAP /lib/font/MAP
 /sys/man/4/fontsrv: man/4/fontsrv
 	cp man/4/fontsrv /sys/man/4/fontsrv
