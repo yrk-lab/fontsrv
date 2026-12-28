@@ -364,6 +364,8 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	else
 		x += -x & 31;
 	m1 = allocmemimage(Rect(0, 0, x, y), chan);
+	if(m1 == nil)
+		goto Err;
 	memfillcolor(m1, DBlack);
 	memimagedraw(m1, m1->r, m, m->r.min, memopaque, ZP, S);
 	freememimage(m);
