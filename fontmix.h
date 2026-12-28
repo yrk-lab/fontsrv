@@ -15,7 +15,7 @@ struct Mixface
 	int	weight;
 	int	italic;
 	int	pixel;	/* outlines of a bitmap font */
-	int	nhan;	/* ideographs in it */
+	int	ncover;	/* runes in it */
 	FT_UInt32	*cover[0x110000/256];	/* a bit per rune, NULL for none */
 	Mixface	*next;
 };

@@ -75,13 +75,10 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	if(f == NULL)
 		return NULL;
 	f->aux = aux;
-	f->weight = 400;
-	f->italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
 	o = FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
-	if(o != NULL){
-		f->weight = o->usWeightClass;
-		f->pixel = o->sFamilyClass == (8<<8|10);
-	}
+	f->weight = o != NULL ? o->usWeightClass : 400;
+	f->italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
+	f->pixel = o != NULL && o->sFamilyClass == (8<<8|10);
 	if(FT_IS_SFNT(face) && FT_IS_SCALABLE(face) && face->family_name != NULL){
 		f->kind = kindof(face, o);
 		f->family = ft_smalloc(ft_strlen(face->family_name)+1);
@@ -97,8 +94,7 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 		if(*b == NULL && (*b = ft_scalloc(256/32, sizeof **b)) == NULL)
 			break;
 		(*b)[r>>5&7] |= (FT_UInt32)1<<(r&31);
-		if(r >= 0x4e00 && r < 0xa000)
-			f->nhan++;
+		f->ncover++;
 	}
 	while(*list != NULL)
 		list = &(*list)->next;
@@ -137,13 +133,13 @@ kin(Mixface *g, char *family, int weight, int italic, FT_ULong r)
 
 	b = NULL;
 	for(; g != NULL; g = g->next)
-		if(g->family != NULL && has(g, r) && samename(g->family, family))
-		if(b == NULL || dist(g, weight, italic) < dist(b, weight, italic))
+		if(g->family != NULL && has(g, r) && samename(g->family, family)
+		&& (b == NULL || dist(g, weight, italic) < dist(b, weight, italic)))
 			b = g;
 	return b;
 }
 
-/* r as a plain letter of the family, if it has the style */
+/* the plain letter for a mathematical one, if the family has that style */
 static Mixface*
 styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
@@ -151,10 +147,7 @@ styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 	char *family, mono[100];
 	int s, bold, italic;
 
-	if(r == 0x210e){	/* Planck's constant, missing from the italics */
-		s = Italic;
-		r = 'h';
-	}else if(r >= 0x1d400 && r < 0x1d6a4){
+	if(r >= 0x1d400 && r < 0x1d6a4){
 		r -= 0x1d400;
 		s = letters[r/52];
 		r = r%52 < 26 ? 'A' + r%52 : 'a' + r%52-26;
@@ -181,25 +174,24 @@ styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 }
 
 /*
- * How well g lends r to f; the first difference decides.
- * Ideographs all come from one font: Japanese and Chinese don't mix.
+ * Is g better than b at lending r to f?  Ideographs all come
+ * from the largest font: Japanese and Chinese ones don't mix.
  */
 static int
-score(Mixface *f, Mixface *g, FT_ULong r)
+better(Mixface *f, Mixface *g, Mixface *b, FT_ULong r)
 {
-	FT_UInt32 w;
-	int han, i, n, s;
+	int d;
 
-	han = r >= 0x2e80 && r < 0xa000 || r >= 0x20000;
-	n = 0;	/* runes near r */
-	for(i = 0; i < 256/32; i++)
-		for(w = g->cover[r>>8][i]; w != 0; w &= w-1)
-			n++;
-	s = !g->pixel;
-	s = s*256 + (han ? g->nhan/256 : 0);
-	s = s*2 + (g->kind == f->kind);
-	s = s*16 + 15 - dist(g, f->weight, f->italic)/200;
-	return s*512 + (han ? 1 : n);
+	if(g->pixel != b->pixel)
+		return b->pixel;
+	if((r >= 0x2e80 && r < 0xa000 || r >= 0x20000) && g->ncover != b->ncover)
+		return g->ncover > b->ncover;
+	if((g->kind == f->kind) != (b->kind == f->kind))
+		return g->kind == f->kind;
+	d = dist(g, f->weight, f->italic) - dist(b, f->weight, f->italic);
+	if(d != 0)
+		return d < 0;
+	return g->ncover > b->ncover;
 }
 
 /*
@@ -210,7 +202,6 @@ Mixface*
 mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
 	Mixface *g, *b;
-	int s, max;
 
 	*rr = r;
 	if(has(f, r))
@@ -224,12 +215,9 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 	if(r >= 0xe000 && r < 0xf900 || r >= 0xf0000)	/* private use */
 		return NULL;
 	b = NULL;
-	max = 0;
 	for(g = list; g != NULL; g = g->next)
-		if(g->family != NULL && has(g, r) && (s = score(f, g, r)) > max){
-			max = s;
+		if(g->family != NULL && has(g, r) && (b == NULL || better(f, g, b, r)))
 			b = g;
-		}
 	return b;
 }
 

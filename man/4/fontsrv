@@ -81,15 +81,10 @@ as large as the font's own letters and no taller than its line.
 The font's family comes first:
 mathematical bold, italic and monospace letters are the plain letters
 of its bold, italic and Mono fonts.
-Then comes the font most like it, going by what the fonts say of themselves:
-sans-serif, serif or monospace, slant, weight, and how much of the script they have.
-All ideographs come from the font with the most of them.
-Type 1 fonts are not borrowed from, and private use characters
-are only from the font's family.
-There is nothing to configure;
-a font added to the map is used by the others when
-.I fontsrv
-next starts.
+Then comes the font most like it by what the fonts say of themselves:
+sans-serif, serif or monospace, then slant, weight and number of characters.
+All ideographs come from the font with the most characters.
+Type 1 fonts are not borrowed from.
 .SH EXAMPLES
 List the fonts on the system:
 .IP

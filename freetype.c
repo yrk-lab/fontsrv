@@ -154,9 +154,8 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 }
 
 /*
- * Load rune r of font xf, or of the font that stands in for it: then
- * as large as xf's letters, and kept between up pixels above the
- * baseline and down below.
+ * Load rune r of font xf.  If xf lacks it, borrow it: as large as xf's
+ * letters, and no more than up pixels above the baseline or down below.
  */
 static FT_GlyphSlot
 loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int down)
@@ -168,7 +167,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 
 	rr = r;
 	if(FT_Get_Char_Index(face, r) == 0) {
-		/* a missing U+0000 is to be the PJW face */
+		/* U+0000 isn't borrowed: the caller draws the PJW face */
 		if(r == 0 || (g = mixfind(mix, xf->mix, r, &rr)) == nil)
 			return nil;
 		of = g->aux;
