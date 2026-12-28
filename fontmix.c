@@ -25,12 +25,50 @@ enum {
 	Drawn = 8,	/* a design of its own: script, fraktur, double-struck */
 };
 
-/* the styles of the mathematical A-Za-z from 1d400 and 0-9 from 1d7ce */
+/* the styles of the mathematical A-Za-z from 1d400, Greek from 1d6a8 and 0-9 from 1d7ce */
 static int letters[] = {
 	Bold, Italic, Bold|Italic, Drawn, Drawn, Drawn, Drawn, Drawn,
 	0, Bold, Italic, Bold|Italic, Fixed,
 };
+static int greeks[] = {Bold, Italic, Bold|Italic, Bold, Bold|Italic};
 static int digits[] = {Bold, Drawn, 0, Bold, Fixed};
+
+/*
+ * What some Type 1 fonts have, as nothing in them tells: font by
+ * PostScript name, runes lo to hi, and the font's glyph for lo.
+ */
+typedef struct Rule Rule;
+struct Rule {
+	char	*font;
+	FT_ULong	lo, hi, to;
+	Mixface	*face;	/* the font, once added */
+};
+static Rule rules[] = {
+	{"URWChanceryL-MediItal", 0x1d49c, 0x1d4b5, 'A'},	/* script */
+	{"URWChanceryL-MediItal", 0x1d4b6, 0x1d4cf, 'a'},
+	{"EUSB7", 0x1d4d0, 0x1d4e9, 'A'},
+	{"CMFI10", 0x1d4ea, 0x1d503, 'a'},
+	{"EUFM7", 0x1d504, 0x1d51d, 'A'},	/* fraktur */
+	{"EUFM7", 0x1d51e, 0x1d537, 'a'},
+	{"EUFB7", 0x1d56c, 0x1d585, 'A'},
+	{"EUFB7", 0x1d586, 0x1d59f, 'a'},
+	{"MSBM7", 0x1d538, 0x1d551, 'A'},	/* double-struck */
+	{"Dingbats", 0x2460, 0x27bf, 0x2460},	/* before an emoji font's */
+	{NULL, 0, 0, 0},
+};
+
+/* mathematical letters Unicode had before the rest, and their places among these */
+static FT_ULong old[][2] = {
+	{0x210e, 0x1d455},	/* italic h */
+	{0x212c, 0x1d49d}, {0x2130, 0x1d4a0}, {0x2131, 0x1d4a1}, {0x210b, 0x1d4a3},	/* script */
+	{0x2110, 0x1d4a4}, {0x2112, 0x1d4a7}, {0x2133, 0x1d4a8}, {0x211b, 0x1d4ad},
+	{0x212f, 0x1d4ba}, {0x210a, 0x1d4bc}, {0x2113, 0x1d4c1}, {0x2134, 0x1d4c4},
+	{0x212d, 0x1d506}, {0x210c, 0x1d50b}, {0x2111, 0x1d50c}, {0x211c, 0x1d515},	/* fraktur */
+	{0x2128, 0x1d51d},
+	{0x2102, 0x1d53a}, {0x210d, 0x1d53f}, {0x2115, 0x1d545}, {0x2119, 0x1d547},	/* double-struck */
+	{0x211a, 0x1d548}, {0x211d, 0x1d549}, {0x2124, 0x1d551},
+	{0, 0},
+};
 
 static int
 has(Mixface *f, FT_ULong r)
@@ -84,10 +122,23 @@ mixglyph(FT_Face face, FT_ULong r)
 	return FT_Get_Name_Index(face, s);
 }
 
+/* is there a rule for the font? */
+int
+mixruled(const char *font)
+{
+	Rule *u;
+
+	for(u = rules; u->font != NULL; u++)
+		if(font != NULL && ft_strcmp(u->font, font) == 0)
+			return 1;
+	return 0;
+}
+
 /*
  * Add a face to the end of the list.  It can be closed afterwards.
- * Of Type 1 fonts only the numbered one lends glyphs: the letters
- * of a TeX font of symbols are no letters, and nothing in it tells.
+ * Of Type 1 fonts only the numbered one lends glyphs, and those with
+ * rules what these say: the letters of a TeX font of symbols are no
+ * letters, and nothing in it tells.
  */
 Mixface*
 mixadd(Mixface **list, FT_Face face, void *aux)
@@ -96,7 +147,10 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	TT_OS2 *o;
 	FT_ULong r;
 	FT_UInt g;
+	Rule *u;
+	const char *name;
 	char s[6];
+	int caps;
 
 	f = ft_scalloc(1, sizeof *f);
 	if(f == NULL)
@@ -119,10 +173,18 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 		if(f->family != NULL)
 			ft_strcpy(f->family, face->family_name);
 	}
+	name = FT_Get_Postscript_Name(face);
+	caps = 0;
+	for(u = rules; u->font != NULL; u++)
+		if(u->face == NULL && name != NULL && ft_strcmp(u->font, name) == 0){
+			u->face = f;
+			caps |= u->to == 'A';
+		}
+	/* script has a small x or none: go by its capitals, 1.37 times as high in most fonts */
 	f->xheight = 0.53;
-	if(FT_IS_SCALABLE(face) && (g = mixglyph(face, 'x')) != 0
+	if(FT_IS_SCALABLE(face) && (g = mixglyph(face, caps ? 'H' : 'x')) != 0
 	&& FT_Load_Glyph(face, g, FT_LOAD_NO_SCALE) == 0 && face->glyph->metrics.horiBearingY > 0)
-		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM;
+		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM / (caps ? 1.37 : 1);
 
 	while(*list != NULL)
 		list = &(*list)->next;
@@ -179,6 +241,13 @@ styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 		r -= 0x1d400;
 		s = letters[r/52];
 		r = r%52 < 26 ? 'A' + r%52 : 'a' + r%52-26;
+	}else if(r >= 0x1d6a8 && r < 0x1d7ca){
+		r -= 0x1d6a8;
+		s = greeks[r/58];
+		r %= 58;
+		if(r == 25 || r > 50)	/* nabla, and variants of letters */
+			return NULL;
+		r = r < 25 ? 0x391 + r : 0x3b1 + r-26;
 	}else if(r >= 0x1d7ce && r < 0x1d800){
 		r -= 0x1d7ce;
 		s = digits[r/10];
@@ -222,6 +291,18 @@ better(Mixface *f, Mixface *g, Mixface *b, FT_ULong r)
 	return g->ncover > b->ncover;
 }
 
+/* the rule for r, if its font is there and has the glyph */
+static Rule*
+rule(FT_ULong r)
+{
+	Rule *u;
+
+	for(u = rules; u->font != NULL; u++)
+		if(u->face != NULL && r >= u->lo && r <= u->hi && has(u->face, u->to + r-u->lo))
+			return u;
+	return NULL;
+}
+
 /*
  * The face that draws f's r, and in *rr the rune to draw there;
  * NULL if none does.
@@ -230,15 +311,30 @@ Mixface*
 mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
 	Mixface *g, *b;
+	Rule *u;
+	FT_ULong m;
+	int i;
 
 	*rr = r;
-	if(has(f, r))
-		return f;
-	if(f->family != NULL){
-		if((g = kin(list, f->family, f->weight, f->italic, r)) != NULL)
-			return g;
-		if((g = styled(list, f, r, rr)) != NULL)
-			return g;
+	m = r;
+	for(i = 0; old[i][0] != 0; i++)
+		if(old[i][0] == r)
+			m = old[i][1];
+	u = rule(m);
+	/* many fonts have only an old letter or two: draw them as the others are */
+	if(m == r || u == NULL || f->cover[0x1d4] != NULL){
+		if(has(f, r))
+			return f;
+		if(f->family != NULL){
+			if((g = kin(list, f->family, f->weight, f->italic, r)) != NULL)
+				return g;
+			if((g = styled(list, f, m, rr)) != NULL)
+				return g;
+		}
+	}
+	if(u != NULL){
+		*rr = u->to + m-u->lo;
+		return u->face;
 	}
 	if(r >= 0xe000 && r < 0xf900 || r >= 0xf0000)	/* private use */
 		return NULL;
@@ -254,16 +350,16 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
  * around r: 0 if none of them can be drawn.
  */
 int
-mixany(Mixface *list, Mixface *f, FT_ULong r)
+mixany(Mixface *list, FT_ULong r)
 {
 	Mixface *g;
 	FT_UInt32 *b;
 
-	if(r >= 0x1d400 && r < 0x1d800)	/* styled may */
+	if(r >= 0x1d400 && r < 0x1d800 || r>>8 == 0x21)	/* another rune's glyph may do */
 		return 1;
 	for(g = list; g != NULL; g = g->next){
 		b = g->cover[r>>8];
-		if((g == f || g->family != NULL) && b != NULL && b[r>>5&7] != 0)
+		if(b != NULL && b[r>>5&7] != 0)
 			return 1;
 	}
 	return 0;

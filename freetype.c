@@ -54,7 +54,10 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* what each font can lend the others; of Type 1 (.pfa, .pfb) only Lucida Sans Unicode does */
+/*
+ * what each font can lend the others; of the many Type 1 ones
+ * (.pfa, .pfb) only Lucida Sans Unicode and those fontmix has rules for do
+ */
 void
 loadmix(void)
 {
@@ -62,7 +65,7 @@ loadmix(void)
 	XFont *f;
 
 	for(f=xfont; f<xfont+nxfont; f++) {
-		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode")
+		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode") && !mixruled(f->name)
 		|| FT_New_Face(lib, f->fontfile, f->index, &face))
 			continue;
 		f->mix = mixadd(&mix, face, f);
@@ -101,7 +104,7 @@ load(XFont *f)
 	FT_Done_Face(face);
 	for(i=0; i<nelem(f->range); i++) {
 		r = i*SubfontSize;
-		if(mixany(mix, f->mix, r))
+		if(mixany(mix, r))
 			while(!f->range[i] && r < (i+1)*SubfontSize)
 				f->range[i] = mixfind(mix, f->mix, r++, &rr) != nil;
 	}
@@ -148,7 +151,7 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 }
 
 /*
- * Load rune r of font xf.  If xf lacks it, borrow it: as large as xf's
+ * Load rune r of font xf.  If it's another's, borrow it: as large as xf's
  * letters, and no more than up pixels above the baseline or down below.
  */
 static FT_GlyphSlot
@@ -159,10 +162,10 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 	XFont *of;
 	double unit, top, bottom;
 
-	rr = r;
-	if(mixglyph(face, r) == 0) {
+	g = mixfind(mix, xf->mix, r, &rr);
+	if(g != xf->mix) {
 		/* U+0000 isn't borrowed: the caller draws the PJW face */
-		if(r == 0 || (g = mixfind(mix, xf->mix, r, &rr)) == nil)
+		if(r == 0 || g == nil)
 			return nil;
 		of = g->aux;
 		if(of->face == nil) {
