@@ -243,13 +243,8 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 			combinerect(&br, mc->r);
 			freememimage(mc);
 			mc = allocmemimage(br, m->chan);
-			if(mc == nil) {
-				freememimage(m);
-				free(fc0);
-				free(sf);
-				FT_Done_Face(face);
-				return nil;
-			}
+			if(mc == nil)
+				goto Err;
 		}
 		memfillcolor(mc, DBlack);
 		uchar *base = byteaddr(mc, mc->r.min);
@@ -261,6 +256,16 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		} else for(r=0; r < bitmap->rows; r++)
 			memmove(base + r*mc->width*sizeof(u32int), bitmap->buffer + r*bitmap->pitch, bitmap->pitch);
 
+		if(x + bw > Dx(m->r)) {
+			/* likewise */
+			m1 = allocmemimage(Rect(0, 0, x + bw + w*(hi-i), Dy(m->r)), m->chan);
+			if(m1 == nil)
+				goto Err;
+			memfillcolor(m1, DBlack);
+			memimagedraw(m1, m->r, m, ZP, memopaque, ZP, S);
+			freememimage(m);
+			m = m1;
+		}
 		memimagedraw(m, Rect(x, 0, x + bw, y), mc,
 			Pt(0, -(y - y0 - face->glyph->bitmap_top)),
 			memopaque, ZP, S);
@@ -305,6 +310,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 	else
 		x += -x & 31;
 	m1 = allocmemimage(Rect(0, 0, x, y), chan);
+	memfillcolor(m1, DBlack);
 	memimagedraw(m1, m1->r, m, m->r.min, memopaque, ZP, S);
 	freememimage(m);
 	freememimage(mc);
@@ -318,4 +324,12 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 
 	FT_Done_Face(face);
 	return sf;
+
+Err:
+	freememimage(m);
+	freememimage(mc);
+	free(fc0);
+	free(sf);
+	FT_Done_Face(face);
+	return nil;
 }
