@@ -43,16 +43,10 @@ has(Mixface *f, FT_ULong r)
 static int
 kindof(FT_Face face, TT_OS2 *o)
 {
-	char *s;
 	int p;
 
-	s = face->family_name;
-	if(FT_IS_FIXED_WIDTH(face) || ft_strstr(s, "Mono"))
+	if(FT_IS_FIXED_WIDTH(face) || ft_strstr(face->family_name, "Mono"))
 		return Mono;
-	if(ft_strstr(s, "Sans"))
-		return Sans;
-	if(ft_strstr(s, "Serif"))
-		return Serif;
 	p = o != NULL && o->panose[0] == 2 ? o->panose[1] : 0;
 	return p > 10 ? Sans : p > 1 ? Serif : Other;
 }
@@ -86,7 +80,8 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 			ft_strcpy(f->family, face->family_name);
 	}
 	f->xheight = 0.5;
-	if(FT_Get_Char_Index(face, 'x') != 0 && FT_Load_Char(face, 'x', FT_LOAD_NO_SCALE) == 0)
+	if(FT_IS_SCALABLE(face) && FT_Get_Char_Index(face, 'x') != 0
+	&& FT_Load_Char(face, 'x', FT_LOAD_NO_SCALE) == 0 && face->glyph->metrics.horiBearingY > 0)
 		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM;
 
 	for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g)){

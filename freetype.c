@@ -54,23 +54,15 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* what each font can lend the others; Type 1 fonts lend nothing, so are not opened */
+/* what each font can lend the others; Type 1 fonts (.pfa, .pfb) lend nothing */
 static void
 loadmix(void)
 {
 	FT_Face face;
 	XFont *f;
-	uchar c;
-	int fd;
 
 	for(f=xfont; f<xfont+nxfont; f++) {
-		c = '%';
-		fd = open(f->fontfile, OREAD);
-		if(fd >= 0) {
-			read(fd, &c, 1);
-			close(fd);
-		}
-		if(c == '%' || c == 0x80 || FT_New_Face(lib, f->fontfile, f->index, &face))
+		if(strstr(f->fontfile, ".pf") || FT_New_Face(lib, f->fontfile, f->index, &face))
 			continue;
 		f->mix = mixadd(&mix, face, f);
 		FT_Done_Face(face);
@@ -163,7 +155,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 	FT_ULong rr;
 	Mixface *g;
 	XFont *of;
-	double unit, top, bottom, fit;
+	double unit, top, bottom;
 
 	rr = r;
 	if(FT_Get_Char_Index(face, r) == 0) {
@@ -185,12 +177,12 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		bottom = face->glyph->metrics.height * unit - top;
 		/* boxes and blocks join across lines; let them be cut */
 		if(r < 0x2500 || r >= 0x25a0) {
-			fit = 1;
-			if(top > up)
-				fit = up/top;
-			if(bottom*fit > down)
-				fit = down/bottom;
-			size *= fit;
+			if(top > up) {
+				size *= up/top;
+				bottom *= up/top;
+			}
+			if(bottom > down && down > 0)
+				size *= down/bottom;
 		}
 		if(FT_Set_Char_Size(face, 0, size*64, dpi, dpi))
 			return nil;
@@ -282,14 +274,11 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		fc->x = x;
 		fc->top = 0;
 		fc->bottom = Dy(m->r);
-		e = 1;
 		/* hinted the same in grey and in colour, so as wide */
 		g = loadglyph(xf, face, i, size, FT_LOAD_NO_AUTOHINT|(smooth != Smono ? 0:FT_LOAD_TARGET_MONO), y - y0, y0);
-		if(g != nil) {
-			e = FT_Render_Glyph(g, lcd ? FT_RENDER_MODE_LCD :
-					smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO);
-		}
-		if(e || g->advance.x <= 0) {
+		if(g == nil || FT_Render_Glyph(g, lcd ? FT_RENDER_MODE_LCD :
+				smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO)
+		|| g->advance.x <= 0) {
 			fc->width = 0;
 			fc->left = 0;
 			if(i == 0) {
