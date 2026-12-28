@@ -78,7 +78,7 @@ load(XFont *f)
 {
 	FT_Face face;
 	FT_Error e;
-	FT_ULong r, rr;
+	FT_ULong r, rr, w[Mixword];
 	int i;
 
 	if(f->loaded)
@@ -105,8 +105,8 @@ load(XFont *f)
 	for(i=0; i<nelem(f->range); i++) {
 		r = i*SubfontSize;
 		if(mixany(mix, r))
-			while(!f->range[i] && r < (i+1)*SubfontSize)
-				f->range[i] = mixfind(mix, f->mix, r++, &rr) != nil;
+			for(; !f->range[i] && r < (i+1)*SubfontSize; r++)
+				f->range[i] = mixword(r, w) > 0 || mixfind(mix, f->mix, r, &rr) != nil;
 	}
 
 	// libdraw expects U+0000 to be present
@@ -150,6 +150,49 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 	}
 }
 
+static FT_GlyphSlot loadglyph(XFont*, FT_Face, int, double, int, int, int);
+
+/* Load a word as one glyph: the outlines of its n letters, side by side. */
+static FT_GlyphSlot
+loadword(XFont *xf, FT_Face face, FT_ULong *w, int n, double size, int flags, int up, int down)
+{
+	static FT_Outline o;
+	enum { Npoint = 2000, Ncontour = 100 };
+	FT_Outline *l;
+	FT_GlyphSlot g;
+	FT_Pos x;
+	int i, j;
+
+	if(o.points == nil && FT_Outline_New(lib, Npoint, Ncontour, &o))
+		return nil;
+	o.n_points = 0;
+	o.n_contours = 0;
+	o.flags = 0;
+	g = nil;
+	x = 0;
+	for(i=0; i<n; i++) {
+		g = loadglyph(xf, face, w[i], size, flags, up, down);
+		if(g == nil || g->format != FT_GLYPH_FORMAT_OUTLINE)
+			return nil;
+		l = &g->outline;
+		if(o.n_points+l->n_points > Npoint || o.n_contours+l->n_contours > Ncontour)
+			return nil;
+		for(j=0; j<l->n_contours; j++)
+			o.contours[o.n_contours++] = o.n_points + l->contours[j];
+		for(j=0; j<l->n_points; j++) {
+			o.points[o.n_points].x = l->points[j].x + x;
+			o.points[o.n_points].y = l->points[j].y;
+			o.tags[o.n_points++] = l->tags[j];
+		}
+		o.flags |= l->flags & ~FT_OUTLINE_OWNER;
+		x += g->advance.x;
+	}
+	g->outline = o;
+	g->outline.flags &= ~FT_OUTLINE_OWNER;
+	g->advance.x = x;
+	return g;
+}
+
 /*
  * Load rune r of font xf.  If it's another's, borrow it: as large as xf's
  * letters, and no more than up pixels above the baseline or down below.
@@ -157,13 +200,16 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 static FT_GlyphSlot
 loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int down)
 {
-	FT_ULong rr;
+	FT_ULong rr, w[Mixword];
 	Mixface *g;
 	XFont *of;
+	int n;
 	double unit, top, bottom;
 
 	g = mixfind(mix, xf->mix, r, &rr);
 	if(g != xf->mix) {
+		if((n = mixword(r, w)) > 0)
+			return loadword(xf, face, w, n, size, flags, up, down);
 		/* U+0000 isn't borrowed: the caller draws the PJW face */
 		if(r == 0 || g == nil)
 			return nil;
@@ -177,6 +223,9 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		if(FT_Load_Glyph(face, mixglyph(face, rr), FT_LOAD_NO_SCALE))
 			return nil;
 		size *= ((Mixface*)xf->mix)->xheight / g->xheight;
+		/* circled and boxed letters are an em wide, but squeezed into a monospaced font's cell */
+		if((r>=0x2460 && r<0x2500 || r>=0x3200 && r<0x3300 || r>=0x1f100 && r<0x1f200) && FT_IS_FIXED_WIDTH(face))
+			size *= (double)face->units_per_EM / face->glyph->metrics.horiAdvance;
 		unit = size*dpi/72/face->units_per_EM;
 		top = face->glyph->metrics.horiBearingY * unit;
 		bottom = face->glyph->metrics.height * unit - top;
