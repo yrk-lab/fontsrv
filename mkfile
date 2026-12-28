@@ -5,13 +5,14 @@ OFILES=\
 	fontsrv.$O \
 	freetype.$O \
 	fc.$O\
+	fontmix.$O\
 	pjw.$O\
 
 BIN=/$objtype/bin
 LIBDIR=libfreetype
 LIB=$LIBDIR/libfreetype.a$O
 LIBHFILES=$LIBDIR/builds/plan9/p9ftopt.h
-HFILES=dat.h $LIBHFILES
+HFILES=dat.h fontmix.h $LIBHFILES
 CLEANFILES=pax_global_header
 
 CFLAGS=$CFLAGS -p -I$LIBDIR/builds/plan9 -I$LIBDIR/include \

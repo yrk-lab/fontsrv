@@ -6,10 +6,12 @@
 #include <memdraw.h>
 #include <bio.h>
 #include "dat.h"
+#include "fontmix.h"
 
 static FcConfig    *fc;
 static FT_Library  lib;
 static int dpi = 96;
+static Mixface *mix;
 
 void
 loadfonts(void)
@@ -52,13 +54,27 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
+/* what each font can lend the others; Type 1 fonts (.pfa, .pfb) lend nothing */
+void
+loadmix(void)
+{
+	FT_Face face;
+	XFont *f;
+
+	for(f=xfont; f<xfont+nxfont; f++) {
+		if(strstr(f->fontfile, ".pf") || FT_New_Face(lib, f->fontfile, f->index, &face))
+			continue;
+		f->mix = mixadd(&mix, face, f);
+		FT_Done_Face(face);
+	}
+}
+
 void
 load(XFont *f)
 {
 	FT_Face face;
 	FT_Error e;
-	FT_ULong charcode;
-	FT_UInt glyph_index;
+	FT_ULong r, rr;
 	int i;
 
 	if(f->loaded)
@@ -79,18 +95,15 @@ load(XFont *f)
 	f->height = (int)((face->ascender - face->descender) * 1.35);
 	f->originy = face->descender * 1.35; // bbox.yMin (or descender)  is negative, because the baseline is y-coord 0
 
-	for(charcode=FT_Get_First_Char(face, &glyph_index); glyph_index != 0;
-		charcode=FT_Get_Next_Char(face, charcode, &glyph_index)) {
-
-		int idx = charcode/SubfontSize;
-
-		if(charcode > Runemax)
-			break;
-
-		if(!f->range[idx])
-			f->range[idx] = 1;
-	}
+	if(f->mix == nil && (f->mix = mixadd(&mix, face, f)) == nil)
+		sysfatal("out of memory");
 	FT_Done_Face(face);
+	for(i=0; i<nelem(f->range); i++) {
+		r = i*SubfontSize;
+		if(mixany(mix, f->mix, r))
+			while(!f->range[i] && r < (i+1)*SubfontSize)
+				f->range[i] = mixfind(mix, f->mix, r++, &rr) != nil;
+	}
 
 	// libdraw expects U+0000 to be present
 	if(!f->range[0])
@@ -131,6 +144,51 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 			d += 3;
 		}
 	}
+}
+
+/*
+ * Load rune r of font xf.  If xf lacks it, borrow it: as large as xf's
+ * letters, and no more than up pixels above the baseline or down below.
+ */
+static FT_GlyphSlot
+loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int down)
+{
+	FT_ULong rr;
+	Mixface *g;
+	XFont *of;
+	double unit, top, bottom;
+
+	rr = r;
+	if(FT_Get_Char_Index(face, r) == 0) {
+		/* U+0000 isn't borrowed: the caller draws the PJW face */
+		if(r == 0 || (g = mixfind(mix, xf->mix, r, &rr)) == nil)
+			return nil;
+		of = g->aux;
+		if(of->face == nil) {
+			if(FT_New_Face(lib, of->fontfile, of->index, &face))
+				return nil;
+			of->face = face;
+		}
+		face = of->face;
+		if(FT_Load_Char(face, rr, FT_LOAD_NO_SCALE))
+			return nil;
+		size *= ((Mixface*)xf->mix)->xheight / g->xheight;
+		unit = size*dpi/72/face->units_per_EM;
+		top = face->glyph->metrics.horiBearingY * unit;
+		bottom = face->glyph->metrics.height * unit - top;
+		/* boxes and blocks join across lines; let them be cut */
+		if(r < 0x2500 || r >= 0x25a0) {
+			if(top > up) {
+				size *= up/top;
+				bottom *= up/top;
+			}
+			if(bottom > down && down > 0)
+				size *= down/bottom;
+		}
+		if(FT_Set_Char_Size(face, 0, size*64, dpi, dpi))
+			return nil;
+	}
+	return FT_Load_Char(face, rr, flags) == 0 ? face->glyph : nil;
 }
 
 Memsubfont*
@@ -209,23 +267,19 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 
 	x = 0;
 	for(i=lo; i<=hi; i++, fc++) {
-		int k, r;
+		int r;
 		int advance;
+		FT_GlyphSlot g;
 		Rectangle br;
 
 		fc->x = x;
 		fc->top = 0;
 		fc->bottom = Dy(m->r);
-		e = 1;
-		k = FT_Get_Char_Index(face, i);
-		if(k != 0) {
-			/* hinted the same in grey and in colour, so as wide */
-			e = FT_Load_Glyph(face, k, FT_LOAD_NO_AUTOHINT|(smooth != Smono ? 0:FT_LOAD_TARGET_MONO));
-			if(!e)
-				e = FT_Render_Glyph(face->glyph, lcd ? FT_RENDER_MODE_LCD :
-					smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO);
-		}
-		if(e || face->glyph->advance.x <= 0) {
+		/* hinted the same in grey and in colour, so as wide */
+		g = loadglyph(xf, face, i, size, FT_LOAD_NO_AUTOHINT|(smooth != Smono ? 0:FT_LOAD_TARGET_MONO), y - y0, y0);
+		if(g == nil || FT_Render_Glyph(g, lcd ? FT_RENDER_MODE_LCD :
+				smooth != Smono ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO)
+		|| g->advance.x <= 0) {
 			fc->width = 0;
 			fc->left = 0;
 			if(i == 0) {
@@ -235,7 +289,7 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 			continue;
 		}
 
-		FT_Bitmap *bitmap = &face->glyph->bitmap;
+		FT_Bitmap *bitmap = &g->bitmap;
 		bw = lcd ? bitmap->width/3 : bitmap->width;
 		br = Rect(0, 0, bw, bitmap->rows);
 		if(!rectinrect(br, mc->r)) {
@@ -248,11 +302,11 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 		}
 		memfillcolor(mc, DBlack);
 		uchar *base = byteaddr(mc, mc->r.min);
-		advance = (face->glyph->advance.x+32) >> 6;
+		advance = (g->advance.x+32) >> 6;
 
 		if(lcd) {
-			copylcd(mc, bitmap, -face->glyph->bitmap_left,
-				advance - face->glyph->bitmap_left);
+			copylcd(mc, bitmap, -g->bitmap_left,
+				advance - g->bitmap_left);
 		} else for(r=0; r < bitmap->rows; r++)
 			memmove(base + r*mc->width*sizeof(u32int), bitmap->buffer + r*bitmap->pitch, bitmap->pitch);
 
@@ -267,11 +321,11 @@ mksubfont(XFont *xf, char *name, int lo, int hi, int size, int smooth)
 			m = m1;
 		}
 		memimagedraw(m, Rect(x, 0, x + bw, y), mc,
-			Pt(0, -(y - y0 - face->glyph->bitmap_top)),
+			Pt(0, -(y - y0 - g->bitmap_top)),
 			memopaque, ZP, S);
 
 		fc->width = advance;
-		fc->left = face->glyph->bitmap_left;
+		fc->left = g->bitmap_left;
 		x += bw;
 
 #ifdef DEBUG_FT_BITMAP

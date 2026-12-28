@@ -74,6 +74,17 @@ named
 .BR x000100.bit ,
 and so on
 representing 256-character Unicode ranges.
+.PP
+A character that a font lacks is drawn from another TrueType or OpenType font in
+.BR /sys/lib/fontsrv.map ,
+as large as the font's own letters and no taller than its line.
+The font's family comes first:
+mathematical bold, italic and monospace letters are the plain letters
+of its bold, italic and Mono fonts.
+Then comes the font most like it by what the fonts say of themselves:
+sans-serif, serif or monospace, then slant, weight and number of characters.
+All ideographs come from the font with the most characters.
+Type 1 fonts are not borrowed from.
 .SH EXAMPLES
 List the fonts on the system:
 .IP
