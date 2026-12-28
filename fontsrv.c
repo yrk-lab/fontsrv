@@ -282,7 +282,7 @@ responderrstr(Req *r)
 	respond(r, err);
 }
 
-/* the subfonts last read, latest first, for the next program to ask */
+/* the subfonts last drawn, for the next program to ask */
 static struct {
 	vlong path;
 	Memsubfont *sf;
@@ -291,25 +291,23 @@ static struct {
 static Memsubfont*
 getpage(vlong path)
 {
+	static int next;
 	XFont *f;
 	Memsubfont *sf;
 	int i, lo;
 
-	for(i=0; i<nelem(pages)-1; i++)
+	for(i=0; i<nelem(pages); i++)
 		if(pages[i].path == path)
-			break;
-	sf = pages[i].sf;
-	if(pages[i].path != path) {
-		f = &xfont[QFONT(path)];
-		lo = QRANGE(path)*SubfontSize;
-		sf = mksubfont(f, f->name, lo, lo+SubfontSize-1, QSIZE(path), QSMOOTH(path));
-		if(sf == nil)
-			return nil;
-		freememsubfont(pages[i].sf);
-	}
-	memmove(pages+1, pages, i*sizeof pages[0]);
-	pages[0].path = path;
-	pages[0].sf = sf;
+			return pages[i].sf;
+	f = &xfont[QFONT(path)];
+	lo = QRANGE(path)*SubfontSize;
+	sf = mksubfont(f, f->name, lo, lo+SubfontSize-1, QSIZE(path), QSMOOTH(path));
+	if(sf == nil)
+		return nil;
+	freememsubfont(pages[next].sf);
+	pages[next].path = path;
+	pages[next].sf = sf;
+	next = (next+1) % nelem(pages);
 	return sf;
 }
 
