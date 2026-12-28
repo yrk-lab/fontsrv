@@ -66,6 +66,8 @@ Lines may include comments (`# ...`) when the `#` is at the start of the line or
 
 This repo includes an example map file at `lib/fontsrv`, and the top-level `mkfile` installs it as `/sys/lib/fontsrv.map`.
 
+It has the standard PostScript names (`Times-Roman`, `Helvetica-Bold`, ...) and `serif`, `sans` and `mono`, each alone and with `-Italic`, `-Bold` and `-BoldItalic`. `sans` and `mono` are the Go fonts: remove the `#` before them where these are installed.
+
 ## Build (Plan 9 mk)
 
 This repository is set up for Plan 9's `mk` build system.

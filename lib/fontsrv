@@ -201,6 +201,49 @@ StandardSymL	/sys/lib/ghostscript/font/s050000l.pfb
 URWChanceryL-MediItal	/sys/lib/ghostscript/font/z003034l.pfb
 Dingbats	/sys/lib/ghostscript/font/d050000l.pfb
 
+# the standard PostScript names, by the fonts made to stand in for them
+AvantGarde-Book	/sys/lib/ghostscript/font/a010013l.pfb
+AvantGarde-BookOblique	/sys/lib/ghostscript/font/a010033l.pfb
+AvantGarde-Demi	/sys/lib/ghostscript/font/a010015l.pfb
+AvantGarde-DemiOblique	/sys/lib/ghostscript/font/a010035l.pfb
+Bookman-Light	/sys/lib/ghostscript/font/b018012l.pfb
+Bookman-LightItalic	/sys/lib/ghostscript/font/b018032l.pfb
+Bookman-Demi	/sys/lib/ghostscript/font/b018015l.pfb
+Bookman-DemiItalic	/sys/lib/ghostscript/font/b018035l.pfb
+Courier	/sys/lib/ghostscript/font/n022003l.pfb
+Courier-Oblique	/sys/lib/ghostscript/font/n022023l.pfb
+Courier-Bold	/sys/lib/ghostscript/font/n022004l.pfb
+Courier-BoldOblique	/sys/lib/ghostscript/font/n022024l.pfb
+Helvetica	/sys/lib/ghostscript/font/n019003l.pfb
+Helvetica-Oblique	/sys/lib/ghostscript/font/n019023l.pfb
+Helvetica-Bold	/sys/lib/ghostscript/font/n019004l.pfb
+Helvetica-BoldOblique	/sys/lib/ghostscript/font/n019024l.pfb
+Helvetica-Narrow	/sys/lib/ghostscript/font/n019043l.pfb
+Helvetica-Narrow-Oblique	/sys/lib/ghostscript/font/n019063l.pfb
+Helvetica-Narrow-Bold	/sys/lib/ghostscript/font/n019044l.pfb
+Helvetica-Narrow-BoldOblique	/sys/lib/ghostscript/font/n019064l.pfb
+NewCenturySchlbk-Roman	/sys/lib/ghostscript/font/c059013l.pfb
+NewCenturySchlbk-Italic	/sys/lib/ghostscript/font/c059033l.pfb
+NewCenturySchlbk-Bold	/sys/lib/ghostscript/font/c059016l.pfb
+NewCenturySchlbk-BoldItalic	/sys/lib/ghostscript/font/c059036l.pfb
+Palatino-Roman	/sys/lib/ghostscript/font/p052003l.pfb
+Palatino-Italic	/sys/lib/ghostscript/font/p052023l.pfb
+Palatino-Bold	/sys/lib/ghostscript/font/p052004l.pfb
+Palatino-BoldItalic	/sys/lib/ghostscript/font/p052024l.pfb
+Times-Roman	/sys/lib/ghostscript/font/n021003l.pfb
+Times-Italic	/sys/lib/ghostscript/font/n021023l.pfb
+Times-Bold	/sys/lib/ghostscript/font/n021004l.pfb
+Times-BoldItalic	/sys/lib/ghostscript/font/n021024l.pfb
+Symbol	/sys/lib/ghostscript/font/s050000l.pfb
+ZapfChancery-MediumItalic	/sys/lib/ghostscript/font/z003034l.pfb
+ZapfDingbats	/sys/lib/ghostscript/font/d050000l.pfb
+
+# for programs that will take any font of a kind; sans and mono are with the Go fonts
+serif	/sys/lib/ghostscript/font/n021003l.pfb
+serif-Italic	/sys/lib/ghostscript/font/n021023l.pfb
+serif-Bold	/sys/lib/ghostscript/font/n021004l.pfb
+serif-BoldItalic	/sys/lib/ghostscript/font/n021024l.pfb
+
 
 # see also: /sys/man/fonts /lib/font/bit/MAP
 
@@ -217,6 +260,14 @@ Dingbats	/sys/lib/ghostscript/font/d050000l.pfb
 #GoRegular /lib/font/ttf/Go-Regular.ttf
 #GoSmallcaps /lib/font/ttf/Go-Smallcaps.ttf
 #GoSmallcaps-Italic /lib/font/ttf/Go-Smallcaps-Italic.ttf
+#sans /lib/font/ttf/Go-Regular.ttf
+#sans-Italic /lib/font/ttf/Go-Italic.ttf
+#sans-Bold /lib/font/ttf/Go-Bold.ttf
+#sans-BoldItalic /lib/font/ttf/Go-Bold-Italic.ttf
+#mono /lib/font/ttf/Go-Mono.ttf
+#mono-Italic /lib/font/ttf/Go-Mono-Italic.ttf
+#mono-Bold /lib/font/ttf/Go-Mono-Bold.ttf
+#mono-BoldItalic /lib/font/ttf/Go-Mono-Bold-Italic.ttf
 
 # other
 #Symbola /lib/font/ttf/Symbola.ttf
