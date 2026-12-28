@@ -11,7 +11,7 @@
 static FcConfig    *fc;
 static FT_Library  lib;
 static int dpi = 96;
-static Mix *mix;
+static Mixface *mix;
 
 void
 loadfonts(void)
@@ -54,35 +54,25 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* Type 1 fonts lend no glyphs, so are not worth opening */
-static int
-lends(char *file)
-{
-	uchar b[4];
-	int fd, n;
-
-	fd = open(file, OREAD);
-	if(fd < 0)
-		return 0;
-	n = readn(fd, b, sizeof b);
-	close(fd);
-	return n == sizeof b && (memcmp(b, "\0\1\0\0", 4) == 0 || memcmp(b, "OTTO", 4) == 0
-		|| memcmp(b, "true", 4) == 0 || memcmp(b, "ttcf", 4) == 0);
-}
-
+/* what each font can lend the others; Type 1 fonts lend nothing, so are not opened */
 static void
 loadmix(void)
 {
 	FT_Face face;
 	XFont *f;
+	uchar c;
+	int fd;
 
-	mix = mixopen();
-	if(mix == nil)
-		sysfatal("out of memory");
 	for(f=xfont; f<xfont+nxfont; f++) {
-		if(!lends(f->fontfile) || FT_New_Face(lib, f->fontfile, f->index, &face))
+		c = '%';
+		fd = open(f->fontfile, OREAD);
+		if(fd >= 0) {
+			read(fd, &c, 1);
+			close(fd);
+		}
+		if(c == '%' || c == 0x80 || FT_New_Face(lib, f->fontfile, f->index, &face))
 			continue;
-		f->mix = mixadd(mix, face, f);
+		f->mix = mixadd(&mix, face, f);
 		FT_Done_Face(face);
 	}
 }
@@ -92,6 +82,7 @@ load(XFont *f)
 {
 	FT_Face face;
 	FT_Error e;
+	FT_ULong r, rr;
 	int i;
 
 	if(f->loaded)
@@ -115,11 +106,13 @@ load(XFont *f)
 	f->originy = face->descender * 1.35; // bbox.yMin (or descender)  is negative, because the baseline is y-coord 0
 
 	if(f->mix == nil)
-		f->mix = mixadd(mix, face, f);
+		f->mix = mixadd(&mix, face, f);
+	if(f->mix == nil)
+		sysfatal("out of memory");
 	FT_Done_Face(face);
-	if(f->mix != nil)
-		for(i=0; i<nelem(f->range); i++)
-			f->range[i] = mixany(mix, f->mix, i*SubfontSize, (i+1)*SubfontSize-1);
+	for(r=0; r<=Runemax; r++)
+		if(!f->range[r/SubfontSize] && mixfind(mix, f->mix, r, &rr) != nil)
+			f->range[r/SubfontSize] = 1;
 
 	// libdraw expects U+0000 to be present
 	if(!f->range[0])
@@ -164,55 +157,45 @@ copylcd(Memimage *m, FT_Bitmap *b, int x0, int x1)
 
 /*
  * Load rune r of font xf, or of the font that stands in for it: then
- * as large as xf's letters, and no higher or lower than its line,
- * up pixels above the baseline and down below.
+ * as large as xf's letters, and kept between up pixels above the
+ * baseline and down below.
  */
 static FT_GlyphSlot
-loadglyph(XFont *xf, FT_Face face, int r, int size, int flags, int up, int down)
+loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int down)
 {
-	FT_GlyphSlot g;
 	FT_ULong rr;
-	Mixface *mf;
+	Mixface *g;
 	XFont *of;
-	double scale, s;
-	int k, i, top, bottom;
+	double unit, top, bottom;
 
-	k = FT_Get_Char_Index(face, r);
-	if(k != 0 || xf->mix == nil)
-		return k != 0 && FT_Load_Glyph(face, k, flags) == 0 ? face->glyph : nil;
-
-	mf = mixfind(mix, xf->mix, r, &rr);
-	if(mf == nil)
-		return nil;
-	of = mf->aux;
-	if(of->face == nil && FT_New_Face(lib, of->fontfile, of->index, (FT_Face*)&of->face)) {
-		of->face = nil;
-		return nil;
-	}
-	face = of->face;
-	scale = mixscale(xf->mix, mf, rr);
-	g = nil;
-	for(i=0; i<3; i++) {
-		if(FT_Set_Char_Size(face, 0, size*64*scale, dpi, dpi) || FT_Load_Char(face, rr, flags))
+	rr = r;
+	if(FT_Get_Char_Index(face, r) == 0) {
+		g = mixfind(mix, xf->mix, r, &rr);
+		if(g == nil)
 			return nil;
-		g = face->glyph;
-		/* boxes and blocks join across lines; cut them */
-		if(r >= 0x2500 && r < 0x25a0 || g->metrics.height <= 0)
-			break;
-		top = g->metrics.horiBearingY;
-		bottom = g->metrics.height - top;
-		s = 1;
-		if(top > up*64)
-			s = up*64.0/top;
-		if(bottom > down*64 && down*64.0/bottom < s)
-			s = down*64.0/bottom;
-		if(s >= 1)
-			break;
-		if(s < 0.5)
-			s = 0.5;
-		scale *= s;
+		of = g->aux;
+		if(of->face == nil && FT_New_Face(lib, of->fontfile, of->index, (FT_Face*)&of->face)) {
+			of->face = nil;
+			return nil;
+		}
+		face = of->face;
+		if(FT_Load_Char(face, rr, FT_LOAD_NO_SCALE))
+			return nil;
+		size *= ((Mixface*)xf->mix)->xheight / g->xheight;
+		unit = size*dpi/72/face->units_per_EM;
+		top = face->glyph->metrics.horiBearingY * unit;
+		bottom = face->glyph->metrics.height * unit - top;
+		/* boxes and blocks join across lines; let them be cut */
+		if(r < 0x2500 || r >= 0x25a0) {
+			if(top > up)
+				size *= up/top;
+			if(bottom > down)
+				size *= down/bottom;
+		}
+		if(FT_Set_Char_Size(face, 0, size*64, dpi, dpi))
+			return nil;
 	}
-	return g;
+	return FT_Load_Char(face, rr, flags) == 0 ? face->glyph : nil;
 }
 
 Memsubfont*
