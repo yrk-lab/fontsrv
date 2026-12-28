@@ -55,7 +55,7 @@ loadfonts(void)
 }
 
 /* what each font can lend the others; Type 1 fonts (.pfa, .pfb) lend nothing */
-static void
+void
 loadmix(void)
 {
 	FT_Face face;
@@ -79,8 +79,6 @@ load(XFont *f)
 
 	if(f->loaded)
 		return;
-	if(mix == nil)
-		loadmix();
 
 	e = FT_New_Face(lib, f->fontfile, f->index, &face);
 	if(e){
@@ -100,9 +98,12 @@ load(XFont *f)
 	if(f->mix == nil && (f->mix = mixadd(&mix, face, f)) == nil)
 		sysfatal("out of memory");
 	FT_Done_Face(face);
-	for(r=0; r<=Runemax; r++)
-		if(!f->range[r/SubfontSize] && mixfind(mix, f->mix, r, &rr) != nil)
-			f->range[r/SubfontSize] = 1;
+	for(i=0; i<nelem(f->range); i++) {
+		r = i*SubfontSize;
+		if(mixany(mix, f->mix, r))
+			while(!f->range[i] && r < (i+1)*SubfontSize)
+				f->range[i] = mixfind(mix, f->mix, r++, &rr) != nil;
+	}
 
 	// libdraw expects U+0000 to be present
 	if(!f->range[0])

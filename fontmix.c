@@ -216,6 +216,26 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 	return b;
 }
 
+/*
+ * A quick look before asking mixfind for each of the 32 runes
+ * around r: 0 if none of them can be drawn.
+ */
+int
+mixany(Mixface *list, Mixface *f, FT_ULong r)
+{
+	Mixface *g;
+	FT_UInt32 *b;
+
+	if(r >= 0x1d400 && r < 0x1d800)	/* styled may */
+		return 1;
+	for(g = list; g != NULL; g = g->next){
+		b = g->cover[r>>8];
+		if((g == f || g->family != NULL) && b != NULL && b[r>>5&7] != 0)
+			return 1;
+	}
+	return 0;
+}
+
 /* names that programs and web pages ask for */
 static struct {
 	char	*name;

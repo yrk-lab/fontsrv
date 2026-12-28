@@ -434,6 +434,7 @@ main(int argc, char **argv)
 	memimageinit();
 	loadfonts();
 	qsort(xfont, nxfont, sizeof xfont[0], fontcmp);
+	loadmix();
 	
 	postmountsrv(&xsrv, service, mtpt, MREPL);
 	exits(nil);

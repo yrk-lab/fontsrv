@@ -36,6 +36,7 @@ struct XFont
 };
 
 void	loadfonts(void);
+void	loadmix(void);
 void	load(XFont*);
 Memsubfont*	mksubfont(XFont*, char*, int, int, int, int);
 
