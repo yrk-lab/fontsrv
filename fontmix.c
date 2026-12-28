@@ -107,12 +107,17 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 }
 
 static int
+lower(int c)
+{
+	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
+static int
 samename(char *s, char *t)
 {
-	for(; *s != 0 || *t != 0; s++, t++)
-		if(*s != *t && ((*s ^ *t) != 0x20 || (*s|0x20) < 'a' || (*s|0x20) > 'z'))
-			return 0;
-	return 1;
+	for(; *s != 0 && lower(*s) == lower(*t); s++)
+		t++;
+	return lower(*s) == lower(*t);
 }
 
 static int
@@ -143,8 +148,8 @@ static Mixface*
 styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
 	Mixface *g;
-	char mono[100];
-	int s;
+	char *family, mono[100];
+	int s, bold, italic;
 
 	if(r == 0x210e){	/* Planck's constant, missing from the italics */
 		s = Italic;
@@ -161,15 +166,18 @@ styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 		return NULL;
 	if(s == Drawn)
 		return NULL;
-	*rr = r;
-	if(s == Fixed){
-		ft_snprintf(mono, sizeof mono, "%s%s", f->family, f->kind == Mono ? "" : " Mono");
-		return kin(list, mono, 400, 0, r);
+	family = f->family;
+	if(s == Fixed && f->kind != Mono){
+		ft_snprintf(mono, sizeof mono, "%s Mono", family);
+		family = mono;
 	}
-	g = kin(list, f->family, s & Bold ? 700 : 400, (s & Italic) != 0, r);
-	if(g != NULL && g->italic == ((s & Italic) != 0) && g->weight >= 600 == ((s & Bold) != 0))
-		return g;
-	return NULL;
+	bold = (s & Bold) != 0;
+	italic = (s & Italic) != 0;
+	g = kin(list, family, bold ? 700 : 400, italic, r);
+	if(g == NULL || g->italic != italic || (g->weight >= 600) != bold)
+		return NULL;
+	*rr = r;
+	return g;
 }
 
 /*
@@ -180,17 +188,18 @@ static int
 score(Mixface *f, Mixface *g, FT_ULong r)
 {
 	FT_UInt32 w;
-	int i, n, s;
+	int han, i, n, s;
 
-	s = !g->pixel;
-	s = s*256 + (r >= 0x2e80 && r < 0xa000 || r >= 0x20000 ? g->nhan/256 : 0);
-	s = s*2 + (g->kind == f->kind);
-	s = s*16 + 15 - dist(g, f->weight, f->italic)/200;
+	han = r >= 0x2e80 && r < 0xa000 || r >= 0x20000;
 	n = 0;	/* runes near r */
 	for(i = 0; i < 256/32; i++)
 		for(w = g->cover[r>>8][i]; w != 0; w &= w-1)
 			n++;
-	return s*512 + n;
+	s = !g->pixel;
+	s = s*256 + (han ? g->nhan/256 : 0);
+	s = s*2 + (g->kind == f->kind);
+	s = s*16 + 15 - dist(g, f->weight, f->italic)/200;
+	return s*512 + (han ? 1 : n);
 }
 
 /*
@@ -211,14 +220,13 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 			return g;
 		if((g = styled(list, f, r, rr)) != NULL)
 			return g;
-		*rr = r;
 	}
 	if(r >= 0xe000 && r < 0xf900 || r >= 0xf0000)	/* private use */
 		return NULL;
 	b = NULL;
 	max = 0;
 	for(g = list; g != NULL; g = g->next)
-		if(g->family != NULL && has(g, r) && ((s = score(f, g, r)) > max || b == NULL)){
+		if(g->family != NULL && has(g, r) && (s = score(f, g, r)) > max){
 			max = s;
 			b = g;
 		}

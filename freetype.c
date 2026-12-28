@@ -105,9 +105,7 @@ load(XFont *f)
 	f->height = (int)((face->ascender - face->descender) * 1.35);
 	f->originy = face->descender * 1.35; // bbox.yMin (or descender)  is negative, because the baseline is y-coord 0
 
-	if(f->mix == nil)
-		f->mix = mixadd(&mix, face, f);
-	if(f->mix == nil)
+	if(f->mix == nil && (f->mix = mixadd(&mix, face, f)) == nil)
 		sysfatal("out of memory");
 	FT_Done_Face(face);
 	for(r=0; r<=Runemax; r++)
@@ -166,17 +164,18 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 	FT_ULong rr;
 	Mixface *g;
 	XFont *of;
-	double unit, top, bottom;
+	double unit, top, bottom, fit;
 
 	rr = r;
 	if(FT_Get_Char_Index(face, r) == 0) {
-		g = mixfind(mix, xf->mix, r, &rr);
-		if(g == nil)
+		/* a missing U+0000 is to be the PJW face */
+		if(r == 0 || (g = mixfind(mix, xf->mix, r, &rr)) == nil)
 			return nil;
 		of = g->aux;
-		if(of->face == nil && FT_New_Face(lib, of->fontfile, of->index, (FT_Face*)&of->face)) {
-			of->face = nil;
-			return nil;
+		if(of->face == nil) {
+			if(FT_New_Face(lib, of->fontfile, of->index, &face))
+				return nil;
+			of->face = face;
 		}
 		face = of->face;
 		if(FT_Load_Char(face, rr, FT_LOAD_NO_SCALE))
@@ -187,10 +186,12 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		bottom = face->glyph->metrics.height * unit - top;
 		/* boxes and blocks join across lines; let them be cut */
 		if(r < 0x2500 || r >= 0x25a0) {
+			fit = 1;
 			if(top > up)
-				size *= up/top;
-			if(bottom > down)
-				size *= down/bottom;
+				fit = up/top;
+			if(bottom*fit > down)
+				fit = down/bottom;
+			size *= fit;
 		}
 		if(FT_Set_Char_Size(face, 0, size*64, dpi, dpi))
 			return nil;
