@@ -104,7 +104,7 @@ load(XFont *f)
 	FT_Done_Face(face);
 	for(i=0; i<nelem(f->range); i++) {
 		r = i*SubfontSize;
-		if(mixany(mix, f->mix, r))
+		if(mixany(mix, r))
 			while(!f->range[i] && r < (i+1)*SubfontSize)
 				f->range[i] = mixfind(mix, f->mix, r++, &rr) != nil;
 	}

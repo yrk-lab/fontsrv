@@ -44,51 +44,30 @@ struct Rule {
 	Mixface	*face;	/* the font, once added */
 };
 static Rule rules[] = {
-	/* script */
-	{"URWChanceryL-MediItal", 0x1d49c, 0x1d4b5, 'A'},
+	{"URWChanceryL-MediItal", 0x1d49c, 0x1d4b5, 'A'},	/* script */
 	{"URWChanceryL-MediItal", 0x1d4b6, 0x1d4cf, 'a'},
-	{"URWChanceryL-MediItal", 0x212c, 0x212c, 'B'},
-	{"URWChanceryL-MediItal", 0x2130, 0x2131, 'E'},
-	{"URWChanceryL-MediItal", 0x210b, 0x210b, 'H'},
-	{"URWChanceryL-MediItal", 0x2110, 0x2110, 'I'},
-	{"URWChanceryL-MediItal", 0x2112, 0x2112, 'L'},
-	{"URWChanceryL-MediItal", 0x2133, 0x2133, 'M'},
-	{"URWChanceryL-MediItal", 0x211b, 0x211b, 'R'},
-	{"URWChanceryL-MediItal", 0x212f, 0x212f, 'e'},
-	{"URWChanceryL-MediItal", 0x210a, 0x210a, 'g'},
-	{"URWChanceryL-MediItal", 0x2113, 0x2113, 'l'},
-	{"URWChanceryL-MediItal", 0x2134, 0x2134, 'o'},
 	{"EUSB7", 0x1d4d0, 0x1d4e9, 'A'},
 	{"CMFI10", 0x1d4ea, 0x1d503, 'a'},
-
-	/* fraktur */
-	{"EUFM7", 0x1d504, 0x1d51d, 'A'},
+	{"EUFM7", 0x1d504, 0x1d51d, 'A'},	/* fraktur */
 	{"EUFM7", 0x1d51e, 0x1d537, 'a'},
-	{"EUFM7", 0x212d, 0x212d, 'C'},
-	{"EUFM7", 0x210c, 0x210c, 'H'},
-	{"EUFM7", 0x2111, 0x2111, 'I'},
-	{"EUFM7", 0x211c, 0x211c, 'R'},
-	{"EUFM7", 0x2128, 0x2128, 'Z'},
 	{"EUFB7", 0x1d56c, 0x1d585, 'A'},
 	{"EUFB7", 0x1d586, 0x1d59f, 'a'},
-
-	/* double-struck */
-	{"MSBM7", 0x1d538, 0x1d551, 'A'},
-	{"MSBM7", 0x2102, 0x2102, 'C'},
-	{"MSBM7", 0x210d, 0x210d, 'H'},
-	{"MSBM7", 0x2115, 0x2115, 'N'},
-	{"MSBM7", 0x2119, 0x211a, 'P'},
-	{"MSBM7", 0x211d, 0x211d, 'R'},
-	{"MSBM7", 0x2124, 0x2124, 'Z'},
-
-	/* its own, not an emoji font's */
-	{"Dingbats", 0x2460, 0x2469, 0x2460},
-	{"Dingbats", 0x2605, 0x2605, 0x2605},
-	{"Dingbats", 0x260e, 0x260e, 0x260e},
-	{"Dingbats", 0x261b, 0x261b, 0x261b},
-	{"Dingbats", 0x261e, 0x261e, 0x261e},
-	{"Dingbats", 0x2700, 0x27bf, 0x2700},
+	{"MSBM7", 0x1d538, 0x1d551, 'A'},	/* double-struck */
+	{"Dingbats", 0x2460, 0x27bf, 0x2460},	/* before an emoji font's */
 	{NULL, 0, 0, 0},
+};
+
+/* mathematical letters Unicode had before the rest, and their places among these */
+static FT_ULong old[][2] = {
+	{0x210e, 0x1d455},	/* italic h */
+	{0x212c, 0x1d49d}, {0x2130, 0x1d4a0}, {0x2131, 0x1d4a1}, {0x210b, 0x1d4a3},	/* script */
+	{0x2110, 0x1d4a4}, {0x2112, 0x1d4a7}, {0x2133, 0x1d4a8}, {0x211b, 0x1d4ad},
+	{0x212f, 0x1d4ba}, {0x210a, 0x1d4bc}, {0x2113, 0x1d4c1}, {0x2134, 0x1d4c4},
+	{0x212d, 0x1d506}, {0x210c, 0x1d50b}, {0x2111, 0x1d50c}, {0x211c, 0x1d515},	/* fraktur */
+	{0x2128, 0x1d51d},
+	{0x2102, 0x1d53a}, {0x210d, 0x1d53f}, {0x2115, 0x1d545}, {0x2119, 0x1d547},	/* double-struck */
+	{0x211a, 0x1d548}, {0x211d, 0x1d549}, {0x2124, 0x1d551},
+	{0, 0},
 };
 
 static int
@@ -333,24 +312,28 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 {
 	Mixface *g, *b;
 	Rule *u;
-	int early;
+	FT_ULong m;
+	int i;
 
 	*rr = r;
-	u = rule(r);
-	/* many fonts have one script letter, the litre's: draw it as the others are */
-	early = u != NULL && u->to != u->lo && f->cover[0x1d4] == NULL;
-	if(!early){
+	m = r;
+	for(i = 0; old[i][0] != 0; i++)
+		if(old[i][0] == r)
+			m = old[i][1];
+	u = rule(m);
+	/* many fonts have only an old letter or two: draw them as the others are */
+	if(m == r || u == NULL || f->cover[0x1d4] != NULL){
 		if(has(f, r))
 			return f;
 		if(f->family != NULL){
 			if((g = kin(list, f->family, f->weight, f->italic, r)) != NULL)
 				return g;
-			if((g = styled(list, f, r, rr)) != NULL)
+			if((g = styled(list, f, m, rr)) != NULL)
 				return g;
 		}
 	}
 	if(u != NULL){
-		*rr = u->to + r-u->lo;
+		*rr = u->to + m-u->lo;
 		return u->face;
 	}
 	if(r >= 0xe000 && r < 0xf900 || r >= 0xf0000)	/* private use */
@@ -367,20 +350,16 @@ mixfind(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
  * around r: 0 if none of them can be drawn.
  */
 int
-mixany(Mixface *list, Mixface *f, FT_ULong r)
+mixany(Mixface *list, FT_ULong r)
 {
 	Mixface *g;
 	FT_UInt32 *b;
-	Rule *u;
 
-	for(u = rules; u->font != NULL; u++)
-		if(u->face != NULL && u->lo <= (r|31) && u->hi >= (r&~31))
-			return 1;
-	if(r >= 0x1d400 && r < 0x1d800)	/* styled may */
+	if(r >= 0x1d400 && r < 0x1d800 || r>>8 == 0x21)	/* another rune's glyph may do */
 		return 1;
 	for(g = list; g != NULL; g = g->next){
 		b = g->cover[r>>8];
-		if((g == f || g->family != NULL) && b != NULL && b[r>>5&7] != 0)
+		if(b != NULL && b[r>>5&7] != 0)
 			return 1;
 	}
 	return 0;
