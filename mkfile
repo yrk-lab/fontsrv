@@ -24,9 +24,11 @@ CFLAGS=$CFLAGS -p -I$LIBDIR/builds/plan9 -I$LIBDIR/include \
 $LIB $LIBHFILES: $LIBDIR
 	cd $LIBDIR; mk install
 
-install:V:	$BIN/$TARG /sys/lib/fontsrv.map /sys/man/4/fontsrv
+install:V:	$BIN/$TARG /sys/lib/fontsrv.map /lib/font/MAP /sys/man/4/fontsrv
 /sys/lib/fontsrv.map:
 	cp lib/fontsrv /sys/lib/fontsrv.map
+/lib/font/MAP: lib/MAP
+	cp lib/MAP /lib/font/MAP
 /sys/man/4/fontsrv: man/4/fontsrv
 	cp man/4/fontsrv /sys/man/4/fontsrv
 

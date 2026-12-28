@@ -1,0 +1,47 @@
+# characters that fontsrv(4) draws from fonts that don't say they have them:
+# font, characters in hex, and the glyph for the first of them; itself if none
+
+# script
+URWChanceryL-MediItal	1d49c-1d4b5	A
+URWChanceryL-MediItal	1d4b6-1d4cf	a
+URWChanceryL-MediItal	212c	B
+URWChanceryL-MediItal	2130-2131	E
+URWChanceryL-MediItal	210b	H
+URWChanceryL-MediItal	2110	I
+URWChanceryL-MediItal	2112	L
+URWChanceryL-MediItal	2133	M
+URWChanceryL-MediItal	211b	R
+URWChanceryL-MediItal	212f	e
+URWChanceryL-MediItal	210a	g
+URWChanceryL-MediItal	2113	l
+URWChanceryL-MediItal	2134	o
+EUSB7	1d4d0-1d4e9	A
+CMFI10	1d4ea-1d503	a
+
+# fraktur
+EUFM7	1d504-1d51d	A
+EUFM7	1d51e-1d537	a
+EUFM7	212d	C
+EUFM7	210c	H
+EUFM7	2111	I
+EUFM7	211c	R
+EUFM7	2128	Z
+EUFB7	1d56c-1d585	A
+EUFB7	1d586-1d59f	a
+
+# double-struck
+MSBM7	1d538-1d551	A
+MSBM7	2102	C
+MSBM7	210d	H
+MSBM7	2115	N
+MSBM7	2119-211a	P
+MSBM7	211d	R
+MSBM7	2124	Z
+
+# its own, not an emoji font's
+Dingbats	2460-2469
+Dingbats	2605
+Dingbats	260e
+Dingbats	261b
+Dingbats	261e
+Dingbats	2700-27bf

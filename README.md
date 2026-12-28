@@ -91,6 +91,7 @@ To install the binary, map file, and manpage:
 
 Installation copies:
 - `lib/fontsrv` → `/sys/lib/fontsrv.map`
+- `lib/MAP` → `/lib/font/MAP`
 - `man/4/fontsrv.4` → `/sys/man/4/fontsrv.4`
 
 ## Implementation notes
