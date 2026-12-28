@@ -33,15 +33,63 @@ static int letters[] = {
 static int greeks[] = {Bold, Italic, Bold|Italic, Bold, Bold|Italic};
 static int digits[] = {Bold, Drawn, 0, Bold, Fixed};
 
-/* what the program was told of fonts that can't tell it: runes lo to hi are to and on in font */
+/*
+ * What some Type 1 fonts have, as nothing in them tells: font by
+ * PostScript name, runes lo to hi, and the font's glyph for lo.
+ */
 typedef struct Rule Rule;
 struct Rule {
 	char	*font;
 	FT_ULong	lo, hi, to;
 	Mixface	*face;	/* the font, once added */
-	Rule	*next;
 };
-static Rule *rules;
+static Rule rules[] = {
+	/* script */
+	{"URWChanceryL-MediItal", 0x1d49c, 0x1d4b5, 'A'},
+	{"URWChanceryL-MediItal", 0x1d4b6, 0x1d4cf, 'a'},
+	{"URWChanceryL-MediItal", 0x212c, 0x212c, 'B'},
+	{"URWChanceryL-MediItal", 0x2130, 0x2131, 'E'},
+	{"URWChanceryL-MediItal", 0x210b, 0x210b, 'H'},
+	{"URWChanceryL-MediItal", 0x2110, 0x2110, 'I'},
+	{"URWChanceryL-MediItal", 0x2112, 0x2112, 'L'},
+	{"URWChanceryL-MediItal", 0x2133, 0x2133, 'M'},
+	{"URWChanceryL-MediItal", 0x211b, 0x211b, 'R'},
+	{"URWChanceryL-MediItal", 0x212f, 0x212f, 'e'},
+	{"URWChanceryL-MediItal", 0x210a, 0x210a, 'g'},
+	{"URWChanceryL-MediItal", 0x2113, 0x2113, 'l'},
+	{"URWChanceryL-MediItal", 0x2134, 0x2134, 'o'},
+	{"EUSB7", 0x1d4d0, 0x1d4e9, 'A'},
+	{"CMFI10", 0x1d4ea, 0x1d503, 'a'},
+
+	/* fraktur */
+	{"EUFM7", 0x1d504, 0x1d51d, 'A'},
+	{"EUFM7", 0x1d51e, 0x1d537, 'a'},
+	{"EUFM7", 0x212d, 0x212d, 'C'},
+	{"EUFM7", 0x210c, 0x210c, 'H'},
+	{"EUFM7", 0x2111, 0x2111, 'I'},
+	{"EUFM7", 0x211c, 0x211c, 'R'},
+	{"EUFM7", 0x2128, 0x2128, 'Z'},
+	{"EUFB7", 0x1d56c, 0x1d585, 'A'},
+	{"EUFB7", 0x1d586, 0x1d59f, 'a'},
+
+	/* double-struck */
+	{"MSBM7", 0x1d538, 0x1d551, 'A'},
+	{"MSBM7", 0x2102, 0x2102, 'C'},
+	{"MSBM7", 0x210d, 0x210d, 'H'},
+	{"MSBM7", 0x2115, 0x2115, 'N'},
+	{"MSBM7", 0x2119, 0x211a, 'P'},
+	{"MSBM7", 0x211d, 0x211d, 'R'},
+	{"MSBM7", 0x2124, 0x2124, 'Z'},
+
+	/* its own, not an emoji font's */
+	{"Dingbats", 0x2460, 0x2469, 0x2460},
+	{"Dingbats", 0x2605, 0x2605, 0x2605},
+	{"Dingbats", 0x260e, 0x260e, 0x260e},
+	{"Dingbats", 0x261b, 0x261b, 0x261b},
+	{"Dingbats", 0x261e, 0x261e, 0x261e},
+	{"Dingbats", 0x2700, 0x27bf, 0x2700},
+	{NULL, 0, 0, 0},
+};
 
 static int
 has(Mixface *f, FT_ULong r)
@@ -95,37 +143,13 @@ mixglyph(FT_Face face, FT_ULong r)
 	return FT_Get_Name_Index(face, s);
 }
 
-/*
- * Say that the font of this PostScript name draws the runes lo to
- * hi, by its glyphs for to and on.  To be called before mixadd.
- */
-int
-mixrule(const char *font, FT_ULong lo, FT_ULong hi, FT_ULong to)
-{
-	Rule *u, **l;
-
-	u = ft_scalloc(1, sizeof *u);
-	if(u == NULL || (u->font = ft_smalloc(ft_strlen(font)+1)) == NULL){
-		ft_sfree(u);
-		return -1;
-	}
-	ft_strcpy(u->font, font);
-	u->lo = lo;
-	u->hi = hi;
-	u->to = to;
-	for(l = &rules; *l != NULL; l = &(*l)->next)
-		;
-	*l = u;
-	return 0;
-}
-
 /* is there a rule for the font? */
 int
 mixruled(const char *font)
 {
 	Rule *u;
 
-	for(u = rules; u != NULL; u = u->next)
+	for(u = rules; u->font != NULL; u++)
 		if(font != NULL && ft_strcmp(u->font, font) == 0)
 			return 1;
 	return 0;
@@ -172,7 +196,7 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	}
 	name = FT_Get_Postscript_Name(face);
 	caps = 0;
-	for(u = rules; u != NULL; u = u->next)
+	for(u = rules; u->font != NULL; u++)
 		if(u->face == NULL && name != NULL && ft_strcmp(u->font, name) == 0){
 			u->face = f;
 			caps |= u->to == 'A';
@@ -294,10 +318,10 @@ rule(FT_ULong r)
 {
 	Rule *u;
 
-	for(u = rules; u != NULL; u = u->next)
+	for(u = rules; u->font != NULL; u++)
 		if(u->face != NULL && r >= u->lo && r <= u->hi && has(u->face, u->to + r-u->lo))
-			break;
-	return u;
+			return u;
+	return NULL;
 }
 
 /*
@@ -349,7 +373,7 @@ mixany(Mixface *list, Mixface *f, FT_ULong r)
 	FT_UInt32 *b;
 	Rule *u;
 
-	for(u = rules; u != NULL; u = u->next)
+	for(u = rules; u->font != NULL; u++)
 		if(u->face != NULL && u->lo <= (r|31) && u->hi >= (r&~31))
 			return 1;
 	if(r >= 0x1d400 && r < 0x1d800)	/* styled may */

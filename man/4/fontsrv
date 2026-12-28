@@ -81,15 +81,12 @@ as large as the font's own letters and no taller than its line.
 The font's family comes first:
 mathematical bold, italic and monospace letters, digits and Greek are the plain letters
 of its bold, italic and Mono fonts.
-Then come the fonts that
-.B /lib/font/MAP
-names for the character,
-and then the font most like it by what the fonts say of themselves:
+Script, fraktur, double-struck letters and dingbats come from the Type 1 fonts
+made for them: URW Chancery, the Euler fonts, CMFI10, MSBM7 and Dingbats.
+Then comes the font most like it by what the fonts say of themselves:
 sans-serif, serif or monospace, then slant, weight and number of characters.
 All ideographs come from the font with the most characters.
-Of Type 1 fonts only Lucida Sans Unicode and those in
-.B /lib/font/MAP
-are borrowed from.
+Of other Type 1 fonts only Lucida Sans Unicode is borrowed from.
 .SH EXAMPLES
 List the fonts on the system:
 .IP
@@ -131,14 +128,6 @@ each alone and with
 .B -Bold
 and
 .BR -BoldItalic .
-.TP
-.B /lib/font/MAP
-What characters fonts have that don't say so,
-such as the script and fraktur Type 1 fonts, whose letters are plain ones.
-A line has the font's PostScript name, a character or range of them in hexadecimal,
-and the glyph in the font for the first, if it isn't the character itself.
-A line with a glyph also replaces the odd letter of such an alphabet,
-like the litre's script l, in a font that has no more of it.
 .SH SOURCE
 .B https://github.com/yrk-lab/fontsrv
 .SH SEE ALSO

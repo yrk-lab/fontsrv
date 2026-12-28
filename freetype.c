@@ -54,38 +54,9 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* tell fontmix what /lib/font/MAP says: font, runes in hex, the first one's glyph there */
-static void
-loadrules(void)
-{
-	Biobuf *b;
-	char *s, *e, *f[4];
-	Rune to;
-	int n;
-	ulong lo, hi;
-
-	b = Bopen("/lib/font/MAP", OREAD);
-	if(b == nil)
-		return;
-	for(; (s = Brdstr(b, '\n', 1)) != nil; free(s)) {
-		n = getfields(s, f, nelem(f), 1, " \t");
-		if(n < 2 || f[0][0] == '#')
-			continue;
-		lo = hi = strtoul(f[1], &e, 16);
-		if(*e == '-')
-			hi = strtoul(e+1, nil, 16);
-		to = lo;
-		if(n > 2 && f[2][0] != '#')
-			chartorune(&to, f[2]);
-		if(mixrule(f[0], lo, hi, to) < 0)
-			sysfatal("out of memory");
-	}
-	Bterm(b);
-}
-
 /*
  * what each font can lend the others; of the many Type 1 ones
- * (.pfa, .pfb) only Lucida Sans Unicode and those in MAP do
+ * (.pfa, .pfb) only Lucida Sans Unicode and those fontmix has rules for do
  */
 void
 loadmix(void)
@@ -93,7 +64,6 @@ loadmix(void)
 	FT_Face face;
 	XFont *f;
 
-	loadrules();
 	for(f=xfont; f<xfont+nxfont; f++) {
 		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode") && !mixruled(f->name)
 		|| FT_New_Face(lib, f->fontfile, f->index, &face))

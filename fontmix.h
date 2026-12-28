@@ -20,7 +20,6 @@ struct Mixface
 	Mixface	*next;
 };
 
-int	mixrule(const char *font, FT_ULong lo, FT_ULong hi, FT_ULong to);
 int	mixruled(const char *font);
 Mixface*	mixadd(Mixface **list, FT_Face, void *aux);
 Mixface*	mixfind(Mixface *list, Mixface*, FT_ULong r, FT_ULong *rr);
