@@ -16,6 +16,11 @@ The exported filesystem is a two-level hierarchy:
 
 Sizes can be synthesized on demand: walking to (for example) `19a` will generate that size if possible.
 
+A character that a font lacks comes from another TrueType or OpenType font in
+the map: from the font's own family if it can, else from the font most like it.
+There is nothing to configure. `fontmix.c` does the choosing; it needs only
+FreeType, and other programs can take a copy of it and `fontmix.h`.
+
 ## Usage
 
 ```sh

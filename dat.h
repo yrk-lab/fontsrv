@@ -30,6 +30,9 @@ struct XFont
 	// fontconfig workarround, as FC_FULLNAME does not work for matching fonts.
 	char *fontfile;
 	int  index;
+
+	void *mix;		// Mixface, for fallback; nil if not opened
+	void *face;		// FT_Face, kept open once others borrow from it
 };
 
 void	loadfonts(void);
