@@ -13,8 +13,7 @@
 #include "fontmix.h"
 
 enum {
-	/* kinds */
-	Other,
+	/* kinds; Sans if a font doesn't tell */
 	Sans,
 	Serif,
 	Mono,
@@ -48,22 +47,56 @@ kindof(FT_Face face, TT_OS2 *o)
 	if(FT_IS_FIXED_WIDTH(face) || ft_strstr(face->family_name, "Mono"))
 		return Mono;
 	p = o != NULL && o->panose[0] == 2 ? o->panose[1] : 0;
-	return p > 10 ? Sans : p > 1 ? Serif : Other;
+	return p > 1 && p <= 10 ? Serif : Sans;
+}
+
+static void
+cover(Mixface *f, FT_ULong r)
+{
+	FT_UInt32 **b;
+
+	b = &f->cover[r>>8];
+	if(*b == NULL && (*b = ft_scalloc(256/32, sizeof **b)) == NULL)
+		return;
+	(*b)[r>>5&7] |= (FT_UInt32)1<<(r&31);
+	f->ncover++;
+}
+
+/*
+ * Lucida Sans Unicode, Type 1 in many files, names its glyphs
+ * by bare numbers, as 0401, which FreeType doesn't know.
+ */
+static int
+numbered(FT_Face face)
+{
+	return face->family_name != NULL && ft_strcmp(face->family_name, "LucidaSansUnicode") == 0;
+}
+
+/* the glyph for r, 0 if none */
+FT_UInt
+mixglyph(FT_Face face, FT_ULong r)
+{
+	char s[20];
+
+	if(!numbered(face))
+		return FT_Get_Char_Index(face, r);
+	ft_snprintf(s, sizeof s, "%04lx", r);
+	return FT_Get_Name_Index(face, s);
 }
 
 /*
  * Add a face to the end of the list.  It can be closed afterwards.
- * Only TrueType and OpenType fonts lend glyphs: the letters of a
- * TeX font of symbols are no letters, and nothing in Type 1 tells.
+ * Of Type 1 fonts only the numbered one lends glyphs: the letters
+ * of a TeX font of symbols are no letters, and nothing in it tells.
  */
 Mixface*
 mixadd(Mixface **list, FT_Face face, void *aux)
 {
 	Mixface *f;
 	TT_OS2 *o;
-	FT_UInt32 **b;
 	FT_ULong r;
 	FT_UInt g;
+	char s[6];
 
 	f = ft_scalloc(1, sizeof *f);
 	if(f == NULL)
@@ -73,24 +106,24 @@ mixadd(Mixface **list, FT_Face face, void *aux)
 	f->weight = o != NULL ? o->usWeightClass : 400;
 	f->italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
 	f->pixel = o != NULL && o->sFamilyClass == (8<<8|10);
-	if(FT_IS_SFNT(face) && FT_IS_SCALABLE(face) && face->family_name != NULL){
+	if(numbered(face)){
+		for(g = 1; g < face->num_glyphs; g++)
+			if(FT_Get_Glyph_Name(face, g, s, sizeof s) == 0 && mixglyph(face, r = ft_strtol(s, NULL, 16)) == g)
+				cover(f, r);
+	}else
+		for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g))
+			cover(f, r);
+	if((FT_IS_SFNT(face) || numbered(face)) && FT_IS_SCALABLE(face) && face->family_name != NULL){
 		f->kind = kindof(face, o);
 		f->family = ft_smalloc(ft_strlen(face->family_name)+1);
 		if(f->family != NULL)
 			ft_strcpy(f->family, face->family_name);
 	}
-	f->xheight = 0.5;
-	if(FT_IS_SCALABLE(face) && FT_Get_Char_Index(face, 'x') != 0
-	&& FT_Load_Char(face, 'x', FT_LOAD_NO_SCALE) == 0 && face->glyph->metrics.horiBearingY > 0)
+	f->xheight = 0.53;
+	if(FT_IS_SCALABLE(face) && (g = mixglyph(face, 'x')) != 0
+	&& FT_Load_Glyph(face, g, FT_LOAD_NO_SCALE) == 0 && face->glyph->metrics.horiBearingY > 0)
 		f->xheight = (double)face->glyph->metrics.horiBearingY / face->units_per_EM;
 
-	for(r = FT_Get_First_Char(face, &g); g != 0 && r < 0x110000; r = FT_Get_Next_Char(face, r, &g)){
-		b = &f->cover[r>>8];
-		if(*b == NULL && (*b = ft_scalloc(256/32, sizeof **b)) == NULL)
-			break;
-		(*b)[r>>5&7] |= (FT_UInt32)1<<(r&31);
-		f->ncover++;
-	}
 	while(*list != NULL)
 		list = &(*list)->next;
 	*list = f;
