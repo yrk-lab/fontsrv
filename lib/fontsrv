@@ -5,6 +5,8 @@ LucidaSans-Italic /sys/lib/postscript/font/LucidaSans-Italic
 LucidaSans-Typewriter83 /sys/lib/postscript/font/LucidaSans-Typewriter83
 LucidaTypewriter /sys/lib/postscript/font/LucidaTypewriter
 
+# one font in many files; each shows them all
+LucidaSansUnicode		/sys/lib/postscript/font/lsunr00.pfa
 LucidaSansUnicode00		/sys/lib/postscript/font/lsunr00.pfa
 LucidaSansUnicode01		/sys/lib/postscript/font/lsunr01.pfa
 LucidaSansUnicode02		/sys/lib/postscript/font/lsunr02.pfa

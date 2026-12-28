@@ -22,5 +22,6 @@ struct Mixface
 
 Mixface*	mixadd(Mixface **list, FT_Face, void *aux);
 Mixface*	mixfind(Mixface *list, Mixface*, FT_ULong r, FT_ULong *rr);
+FT_UInt	mixglyph(FT_Face, FT_ULong r);
 int	mixany(Mixface *list, Mixface*, FT_ULong r);
 Mixface*	mixfamily(Mixface *list, char *name, int weight, int italic);

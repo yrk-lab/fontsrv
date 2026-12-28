@@ -54,7 +54,7 @@ loadfonts(void)
 	FcFontSetDestroy(sysfonts);
 }
 
-/* what each font can lend the others; Type 1 fonts (.pfa, .pfb) lend nothing */
+/* what each font can lend the others; of Type 1 (.pfa, .pfb) only Lucida Sans Unicode does */
 void
 loadmix(void)
 {
@@ -62,7 +62,8 @@ loadmix(void)
 	XFont *f;
 
 	for(f=xfont; f<xfont+nxfont; f++) {
-		if(strstr(f->fontfile, ".pf") || FT_New_Face(lib, f->fontfile, f->index, &face))
+		if(strstr(f->fontfile, ".pf") && !strstr(f->name, "Unicode")
+		|| FT_New_Face(lib, f->fontfile, f->index, &face))
 			continue;
 		f->mix = mixadd(&mix, face, f);
 		FT_Done_Face(face);
@@ -159,7 +160,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 	double unit, top, bottom;
 
 	rr = r;
-	if(FT_Get_Char_Index(face, r) == 0) {
+	if(mixglyph(face, r) == 0) {
 		/* U+0000 isn't borrowed: the caller draws the PJW face */
 		if(r == 0 || (g = mixfind(mix, xf->mix, r, &rr)) == nil)
 			return nil;
@@ -170,7 +171,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 			of->face = face;
 		}
 		face = of->face;
-		if(FT_Load_Char(face, rr, FT_LOAD_NO_SCALE))
+		if(FT_Load_Glyph(face, mixglyph(face, rr), FT_LOAD_NO_SCALE))
 			return nil;
 		size *= ((Mixface*)xf->mix)->xheight / g->xheight;
 		unit = size*dpi/72/face->units_per_EM;
@@ -188,7 +189,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		if(FT_Set_Char_Size(face, 0, size*64, dpi, dpi))
 			return nil;
 	}
-	return FT_Load_Char(face, rr, flags) == 0 ? face->glyph : nil;
+	return FT_Load_Glyph(face, mixglyph(face, rr), flags) == 0 ? face->glyph : nil;
 }
 
 Memsubfont*
