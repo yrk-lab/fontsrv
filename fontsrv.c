@@ -16,20 +16,6 @@ int nxfont;
 Srv xsrv;
 int pflag;
 
-/* drawn subfonts, the last used first; kept for the next program to ask */
-typedef struct Page Page;
-struct Page
-{
-	vlong path;
-	int ref;	/* fids reading it */
-	Memsubfont *sf;
-	Page *next;
-};
-
-enum { Maxidle = 8*1024*1024 };	/* bytes of pixels nobody is reading */
-
-static Page *pages;
-
 void
 usage(void)
 {
@@ -296,56 +282,35 @@ responderrstr(Req *r)
 	respond(r, err);
 }
 
-static Page*
+/* the subfonts last read, latest first, for the next program to ask */
+static struct {
+	vlong path;
+	Memsubfont *sf;
+} pages[64];
+
+static Memsubfont*
 getpage(vlong path)
 {
-	Page *p, **l;
+	XFont *f;
 	Memsubfont *sf;
-	int lo;
+	int i, lo;
 
-	for(l = &pages; (p = *l) != nil; l = &p->next)
-		if(p->path == path)
+	for(i=0; i<nelem(pages)-1; i++)
+		if(pages[i].path == path)
 			break;
-	if(p != nil)
-		*l = p->next;
-	else {
+	sf = pages[i].sf;
+	if(pages[i].path != path) {
+		f = &xfont[QFONT(path)];
 		lo = QRANGE(path)*SubfontSize;
-		sf = mksubfont(&xfont[QFONT(path)], xfont[QFONT(path)].name, lo, lo+SubfontSize-1, QSIZE(path), QSMOOTH(path));
+		sf = mksubfont(f, f->name, lo, lo+SubfontSize-1, QSIZE(path), QSMOOTH(path));
 		if(sf == nil)
 			return nil;
-		p = emalloc9p(sizeof *p);
-		p->path = path;
-		p->ref = 0;
-		p->sf = sf;
+		freememsubfont(pages[i].sf);
 	}
-	p->ref++;
-	p->next = pages;
-	pages = p;
-	return p;
-}
-
-static void
-putpage(Page *p)
-{
-	Page **l;
-	ulong idle;
-
-	p->ref--;
-	idle = 0;
-	for(l = &pages; (p = *l) != nil; ) {
-		if(p->ref == 0) {
-			idle += p->sf->bits->width*sizeof(u32int)*Dy(p->sf->bits->r);
-			if(idle > Maxidle) {
-				*l = p->next;
-				freememimage(p->sf->bits);
-				free(p->sf->info);
-				free(p->sf);
-				free(p);
-				continue;
-			}
-		}
-		l = &p->next;
-	}
+	memmove(pages+1, pages, i*sizeof pages[0]);
+	pages[0].path = path;
+	pages[0].sf = sf;
+	return sf;
 }
 
 static void
@@ -401,16 +366,11 @@ xread(Req *r)
 		readbuf(r, f->fonttext, f->nfonttext);
 		break;
 	case Qsubfontfile:
-		f = &xfont[QFONT(path)];
-		load(f);
-		if(r->fid->aux == nil) {
-			r->fid->aux = getpage(path);
-			if(r->fid->aux == nil) {
-				responderrstr(r);
-				return;
-			}
+		sf = getpage(path);
+		if(sf == nil) {
+			responderrstr(r);
+			return;
 		}
-		sf = ((Page*)r->fid->aux)->sf;
 		m = sf->bits;
 		if(r->ifcall.offset < 5*12) {
 			data = smprint("%11s %11d %11d %11d %11d ", chans[QSMOOTH(path)], m->r.min.x, m->r.min.y, m->r.max.x, m->r.max.y);
@@ -433,14 +393,6 @@ xread(Req *r)
 		break;
 	}
 	respond(r, nil);
-}
-
-static void
-xdestroyfid(Fid *fid)
-{
-	if(fid->aux != nil)
-		putpage(fid->aux);
-	fid->aux = nil;
 }
 
 static void
@@ -486,7 +438,6 @@ main(int argc, char **argv)
 	xsrv.read = xread;
 	xsrv.stat = xstat;
 	xsrv.walk1 = xwalk1;
-	xsrv.destroyfid = xdestroyfid;
 
 	fmtinstall('R', Rfmt);
 	fmtinstall('P', Pfmt);
