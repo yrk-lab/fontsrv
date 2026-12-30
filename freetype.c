@@ -193,6 +193,15 @@ loadword(XFont *xf, FT_Face face, FT_ULong *w, int n, double size, int flags, in
 	return g;
 }
 
+/* the width of r in ems, 0 if face hasn't got it */
+static double
+emwidth(FT_Face face, FT_ULong r)
+{
+	if(mixglyph(face, r) == 0 || FT_Load_Glyph(face, mixglyph(face, r), FT_LOAD_NO_SCALE))
+		return 0;
+	return (double)face->glyph->metrics.horiAdvance / face->units_per_EM;
+}
+
 /*
  * Load rune r of font xf.  If it's another's, borrow it: as large as xf's
  * letters, and no more than up pixels above the baseline or down below.
@@ -204,7 +213,7 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 	Mixface *g;
 	XFont *of;
 	int n;
-	double unit, top, bottom;
+	double unit, top, bottom, cell;
 
 	g = mixfind(mix, xf->mix, r, &rr);
 	if(g != xf->mix) {
@@ -213,6 +222,9 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		/* U+0000 isn't borrowed: the caller draws the PJW face */
 		if(r == 0 || g == nil)
 			return nil;
+		cell = 0;
+		if(mixcell(r))
+			cell = emwidth(face, 0x2500);
 		of = g->aux;
 		if(of->face == nil) {
 			if(FT_New_Face(lib, of->fontfile, of->index, &face))
@@ -222,7 +234,10 @@ loadglyph(XFont *xf, FT_Face face, int r, double size, int flags, int up, int do
 		face = of->face;
 		if(FT_Load_Glyph(face, mixglyph(face, rr), FT_LOAD_NO_SCALE))
 			return nil;
-		size *= ((Mixface*)xf->mix)->xheight / g->xheight;
+		if(cell > 0)	/* as wide as xf's own lines */
+			size *= cell / emwidth(face, rr);
+		else
+			size *= ((Mixface*)xf->mix)->xheight / g->xheight;
 		/* circled and boxed letters are an em wide, but squeezed into a monospaced font's cell */
 		if((r>=0x2460 && r<0x2500 || r>=0x3200 && r<0x3300 || r>=0x1f100 && r<0x1f200) && FT_IS_FIXED_WIDTH(face))
 			size *= (double)face->units_per_EM / face->glyph->metrics.horiAdvance;

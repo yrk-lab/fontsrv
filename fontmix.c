@@ -301,20 +301,35 @@ styled(Mixface *list, Mixface *f, FT_ULong r, FT_ULong *rr)
 }
 
 /*
+ * Lines, blocks, small arrowheads and the figure space, the blank
+ * of a drawing: they join, so all are to be of one width.
+ */
+int
+mixcell(FT_ULong r)
+{
+	return r >= 0x2500 && r < 0x25a0
+	|| r == 0x25b4 || r == 0x25b8 || r == 0x25be || r == 0x25c2
+	|| r == 0x2007;
+}
+
+/*
  * Is g better than b at lending r to f?  Ideographs all come
  * from the largest font: Japanese and Chinese ones don't mix.
  */
 static int
 better(Mixface *f, Mixface *g, Mixface *b, FT_ULong r)
 {
-	int d;
+	int d, kind;
 
 	if(g->pixel != b->pixel)
 		return b->pixel;
 	if((r >= 0x2e80 && r < 0xa000 || r >= 0x20000) && g->ncover != b->ncover)
 		return g->ncover > b->ncover;
-	if((g->kind == f->kind) != (b->kind == f->kind))
-		return g->kind == f->kind;
+	kind = f->kind;
+	if(mixcell(r))
+		kind = Mono;
+	if((g->kind == kind) != (b->kind == kind))
+		return g->kind == kind;
 	d = dist(g, f->weight, f->italic) - dist(b, f->weight, f->italic);
 	if(d != 0)
 		return d < 0;
